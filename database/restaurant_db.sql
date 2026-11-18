@@ -66,6 +66,7 @@ CREATE TABLE `reservations` (
   `reservation_date` date NOT NULL,
   `start_time` time NOT NULL,
   `end_time` time NOT NULL,
+  `notes` TEXT NULL DEFAULT NULL,
   `set_guests_num` int NOT NULL,
   `act_guests_num` int,
   `status` ENUM('confirmed', 'completed', 'cancelled', 'no-show') NOT NULL,
