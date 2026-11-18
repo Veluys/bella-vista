@@ -1,0 +1,58 @@
+.staff-page { min-height:100vh; }
+.staff-header { width:100%; margin:0; border:0; border-bottom:1px solid rgba(196,163,91,.25); }
+.staff-nav { position:sticky; width:min(320px,calc(100% - 32px)); margin:14px 0 0 max(calc((100% - 1320px)/2),clamp(24px,7vw,88px)); }
+.staff-nav::before { display:none; }
+.staff-main { width:min(1320px,calc(100% - clamp(48px,14vw,180px))); }
+.staff-page .manager-section { padding-top:28px; }
+.staff-page .manager-section h1,
+.staff-page .manager-section h2 { font-size:clamp(30px,3.4vw,38px); }
+.staff-page .section-subtitle { margin-top:7px; margin-bottom:22px; }
+.staff-page .metric-grid { margin:20px 0 28px; }
+.staff-page .metric-card { min-height:94px; }
+.staff-page .availability-grid { gap:18px; }
+.staff-page .availability-card { min-height:164px; padding:15px 16px; }
+.staff-orders-section { min-height:calc(100vh - 150px); }
+.staff-orders-grid { grid-template-columns:repeat(4,minmax(0,1fr)); gap:18px; }
+.staff-order-lane { display:grid; min-width:0; align-content:start; gap:14px; }
+.staff-page .order-card { min-width:0; }
+.staff-page .order-card-header { padding:13px 13px 11px; }
+.staff-page .order-card-header h4 { font-size:15px; }
+.order-ticket { display:block; margin-bottom:5px; color:#8e7c69; font-size:9px; font-weight:500; }
+.staff-page .order-card-header p { font-size:10px; }
+.staff-page .order-card-body { padding:12px 13px 10px; }
+.staff-page .order-card-meta { align-items:center; font-size:11px; }
+.staff-page .order-card-meta strong { color:#49372c; font-size:11px; font-weight:600; }
+.staff-order-items-heading { display:flex; justify-content:space-between; margin:2px 0 8px; padding-top:9px; border-top:1px solid #e5d9c6; color:#554438; font-size:10px; }
+.staff-order-items-heading span { color:#907c68; font-size:9px; }
+.staff-page .order-items { gap:10px; }
+.staff-page .order-items li { align-items:flex-start; font-size:11px; line-height:1.4; }
+.staff-page .order-items li span:first-child { min-width:0; }
+.staff-page .order-items li span:last-child { font-size:9px; }
+.staff-page .order-card-footer { padding:10px 13px 13px; }
+.staff-page .order-action { width:100%; min-height:40px; font-size:11px; }
+.staff-page .order-card-actions { width:100%; }
+.order-completed-note { color:#58714d; font-size:10px; font-weight:600; }
+.staff-confirm-dialog { width:min(420px,calc(100% - 32px)); padding:0; border:1px solid #d7c29e; border-radius:17px; color:var(--ink); background:var(--cream); box-shadow:0 24px 80px #0008; }
+.staff-confirm-dialog::backdrop { background:rgba(9,6,5,.72); backdrop-filter:blur(3px); }
+.staff-confirm-dialog form { padding:25px; }
+.staff-confirm-dialog .dialog-kicker { color:#8a7560; font-size:10px; letter-spacing:.12em; text-transform:uppercase; }
+.staff-confirm-dialog h2 { margin:8px 0; color:#39271e; font:600 25px Lora,Georgia,serif; }
+.staff-confirm-dialog p { margin:0; color:#806d59; font-size:13px; line-height:1.6; }
+.staff-confirm-actions { display:flex; justify-content:flex-end; gap:10px; margin-top:24px; padding-top:17px; border-top:1px solid #e5dac9; }
+.staff-confirm-actions button { min-height:40px; padding:0 16px; border-radius:7px; font:500 12px Poppins,Arial,sans-serif; cursor:pointer; }
+.staff-confirm-actions .secondary-button { border:1px solid #ddcfbb; }
+.staff-confirm-actions .primary-button { border:1px solid var(--red); }
+
+@media(max-width:900px) {
+  .staff-nav { margin-left:max(calc((100% - 1320px)/2),clamp(24px,7vw,63px)); }
+  .staff-orders-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .staff-order-lane { grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; }
+}
+@media(max-width:650px) {
+  .staff-header { min-height:72px; padding-inline:16px; }
+  .staff-nav { width:min(320px,calc(100% - 32px)); margin:12px 0 0 16px; }
+  .staff-main { width:calc(100% - 32px); }
+  .staff-page .manager-section { padding-top:24px; }
+  .staff-orders-grid { grid-template-columns:1fr; }
+  .staff-order-lane { grid-template-columns:1fr; }
+}

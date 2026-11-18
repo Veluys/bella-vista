@@ -1,0 +1,30 @@
+.customer-hero-copy{top:48%;width:min(49vw,660px)}
+.account-greeting{margin:0 0 32px;color:var(--gold);font-size:clamp(14px,1.3vw,18px);font-weight:600;line-height:1.4;letter-spacing:.06em;text-shadow:0 2px 10px #000}
+.customer-hero .wordmark-script{font-size:clamp(64px,8vw,108px)}
+.customer-hero .wordmark-main{font-size:clamp(100px,13vw,168px)}
+.customer-hero .tagline{margin-top:12px;font-size:15px}
+.customer-hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-top:30px}
+.customer-hero-actions .reserve{min-width:176px;margin:0;padding:12px 20px;font-size:12px}
+.customer-hero-actions .reserve-secondary{border-color:rgba(255,255,255,.72);background:rgba(28,13,10,.68)}
+.customer-hero-actions .reserve-secondary:hover{background:#800006}
+.customer-logout{border:0;cursor:pointer;font:500 12px var(--sans)}
+.customer-logout:disabled{opacity:.7;cursor:wait}
+@media(max-width:850px){
+ .customer-hero-copy{top:39%;width:54vw}
+ .account-greeting{margin-bottom:22px}
+ .customer-hero .wordmark-script{font-size:clamp(56px,9vw,80px)}
+ .customer-hero .wordmark-main{font-size:clamp(78px,13vw,118px)}
+ .customer-hero .tagline{font-size:13px}
+ .customer-hero-actions{margin-top:20px}
+ .customer-hero-actions .reserve{min-width:145px}
+}
+@media(max-width:680px){
+ .customer-hero{min-height:100svh;height:auto}
+ .customer-hero-copy{top:auto;left:7vw;width:86vw;margin-top:0;transform:none}
+ .account-greeting{margin-bottom:18px;font-size:13px}
+ .customer-hero .wordmark-script{font-size:53px}
+ .customer-hero .wordmark-main{font-size:clamp(76px,19vw,100px)}
+ .customer-hero .tagline{font-size:11px}
+ .customer-hero-actions{gap:8px;margin-top:17px}
+ .customer-hero-actions .reserve{min-width:0;min-height:42px;padding:0 14px;font-size:10px}
+}

@@ -1,0 +1,38 @@
+.signup-panel {
+  top: 50%;
+  right: clamp(30px, 6vw, 95px);
+  width: min(48vw, 560px);
+  max-height: calc(100svh - 112px);
+  padding: 25px clamp(26px, 3vw, 38px);
+  overflow-y: auto;
+  transform: translateY(-50%);
+  scrollbar-color: rgba(219,190,114,.55) transparent;
+  scrollbar-width: thin;
+}
+.signup-panel h2 { margin-bottom: 12px; font-size: clamp(27px, 2.6vw, 35px); }
+.signup-panel .auth-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 14px; }
+.signup-panel .signup-field { display: grid; min-width: 0; gap: 5px; }
+.signup-panel .auth-form label { margin-top: 0; }
+.signup-panel .auth-form input { min-height: 39px; }
+.signup-panel .auth-submit, .signup-panel .form-message { grid-column: 1 / -1; }
+.signup-panel .auth-submit { min-height: 42px; margin-top: 4px; }
+.optional-label { color: rgba(255,255,255,.52); font-weight: 400; }
+.signup-panel .signup-prompt { margin-top: 5px; }
+
+@media (max-width: 850px) {
+  .signup-panel { top: auto; right: auto; bottom: 16px; left: 50%; width: min(88vw, 540px); max-height: calc(100svh - 96px); padding: 20px 27px; transform: translateX(-50%); }
+  .signup-panel h2 { margin-bottom: 7px; }
+  .signup-panel .auth-form { gap: 7px 12px; }
+  .signup-panel .auth-form input { min-height: 34px; }
+  .signup-panel .auth-form label { margin-top: 0; }
+  .signup-panel .auth-submit { min-height: 38px; margin-top: 6px; }
+}
+
+@media (max-width: 520px) {
+  .signup-panel { bottom: 10px; width: 94vw; max-height: calc(100svh - 86px); padding: 15px 16px; border-radius: 17px; }
+  .signup-panel h2 { font-size: 25px; }
+  .signup-panel .auth-form label { font-size: 10px; }
+  .signup-panel .auth-form input { min-height: 32px; font-size: 11px; }
+  .signup-panel .auth-submit { min-height: 36px; font-size: 12px; }
+  .signup-panel .signup-prompt { font-size: 10px; }
+}

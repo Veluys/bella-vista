@@ -1,0 +1,94 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0707">
+  <link rel="icon" type="image/png" href="assets/images/favicon.png">
+  <title>Sign Up | Bella Vista Dining</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/home.css?v=10">
+  <link rel="stylesheet" href="css/signin.css?v=2">
+  <link rel="stylesheet" href="css/signup.css?v=2">
+  <link rel="stylesheet" href="css/site-layout.css?v=4">
+</head>
+<body class="public-site">
+  <main class="landing auth-page" id="home">
+    <div class="shade" aria-hidden="true"></div>
+
+    <header class="topbar">
+      <nav class="navigation" aria-label="Main navigation">
+        <a class="brand" href="index.html#home" aria-label="Bella Vista Dining home"><img src="assets/images/bella-vista-logo.png" alt="Bella Vista Dining logo"></a>
+        <div class="nav-links">
+          <a href="index.html#home">Home</a>
+          <a href="index.html#about">About</a>
+          <a href="index.html#menu">Menu</a>
+          <a href="index.html#visit">Visit</a>
+          <a href="reservation.html">Reservation</a>
+        </div>
+        <a class="sign-in" href="signin.html">Sign In</a>
+      </nav>
+    </header>
+
+    <section class="hero-copy" aria-label="Bella Vista Dining">
+      <h1 class="wordmark"><span class="wordmark-script">Bella Vista</span><span class="wordmark-main">Dining</span></h1>
+      <p class="tagline">A Luxurious Taste of Nature.</p>
+    </section>
+
+    <section class="auth-panel signup-panel" aria-labelledby="signup-heading">
+      <h2 id="signup-heading">Sign up</h2>
+      <form class="auth-form" id="signup-form" method="post">
+        <div class="signup-field">
+          <label for="surname">Surname</label>
+          <input id="surname" name="surname" type="text" autocomplete="family-name" required>
+        </div>
+
+        <div class="signup-field">
+          <label for="first-name">First name</label>
+          <input id="first-name" name="firstName" type="text" autocomplete="given-name" required>
+        </div>
+
+        <div class="signup-field">
+          <label for="middle-name">Middle name <span class="optional-label">(optional)</span></label>
+          <input id="middle-name" name="middleName" type="text" autocomplete="additional-name">
+        </div>
+
+        <div class="signup-field">
+          <label for="signup-email">Email</label>
+          <input id="signup-email" name="email" type="email" placeholder="Enter your email" autocomplete="email" required>
+        </div>
+
+        <div class="signup-field">
+          <label for="phone-number">Phone number</label>
+          <input id="phone-number" name="phone" type="tel" placeholder="Enter your phone number" autocomplete="tel" inputmode="numeric" pattern="[0-9]{10,11}" title="Enter 10 or 11 digits" required>
+        </div>
+
+        <div class="signup-field">
+          <label for="username">Username</label>
+          <input id="username" name="username" type="text" placeholder="Choose a username" autocomplete="username" minlength="3" maxlength="255" pattern="[A-Za-z0-9._-]+" required>
+        </div>
+
+        <div class="signup-field">
+          <label for="signup-password">Password</label>
+          <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+        </div>
+
+        <div class="signup-field">
+          <label for="confirm-password">Confirm password</label>
+          <input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+        </div>
+
+        <button class="auth-submit" type="submit">Sign up</button>
+        <p class="form-message" id="signup-message" aria-live="polite"></p>
+      </form>
+      <div class="signup-prompt">
+        <span>Already have an account?</span>
+        <a class="signup-button" href="signin.html">Sign In</a>
+      </div>
+    </section>
+  </main>
+  <script src="js/signup.js?v=3" charset="utf-8" defer></script>
+</body>
+</html>
