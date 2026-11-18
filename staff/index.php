@@ -1,3 +1,7 @@
+<?php
+require_once __DIR__ . '/../includes/auth.php';
+requireRole('staff');
+?>
 <!doctype html>
 <html lang="en">
 <head>
@@ -17,7 +21,7 @@
   <header class="manager-header staff-header">
     <a class="manager-brand" href="#staff-tables-view"><img src="../assets/images/bella-vista-logo.png" alt=""><span>Bella Vista Dining</span></a>
     <span class="manager-role">Staff</span>
-    <a class="manager-logout" href="../index.html">Logout</a>
+    <a class="manager-logout" href="../logout.php">Logout</a>
   </header>
 
   <nav class="manager-nav staff-nav" role="tablist" aria-label="Staff sections">

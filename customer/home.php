@@ -1,4 +1,8 @@
-
+<?php
+require_once __DIR__ . '/../includes/auth.php';
+requireRole('customer');
+$firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0] ?: 'Customer';
+?>
 <!doctype html>
 <html lang="en">
 <head>
@@ -29,11 +33,11 @@
             <a href="#visit">Visit</a>
             <a href="reservations.html">Reservation</a>
           </div>
-          <button class="sign-in customer-logout" id="customer-logout" type="button">Log out</button>
+          <a class="sign-in customer-logout" href="../logout.php">Log out</a>
         </nav>
       </header>
       <section class="hero-copy customer-hero-copy" aria-label="Welcome to Bella Vista Dining">
-        <p class="account-greeting">Welcome, <span id="customer-first-name">Customer</span>!</p>
+        <p class="account-greeting">Welcome, <span id="customer-first-name"><?= h($firstName) ?></span>!</p>
         <h1 class="wordmark"><span class="wordmark-script">Bella Vista</span><span class="wordmark-main">Dining</span></h1>
         <p class="tagline">A Luxurious Taste of Nature.</p>
         <div class="customer-hero-actions">

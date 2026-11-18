@@ -1,3 +1,57 @@
+<?php
+require_once __DIR__ . '/includes/auth.php';
+
+$error = '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $surname = trim((string)($_POST['surname'] ?? ''));
+    $firstName = trim((string)($_POST['firstName'] ?? ''));
+    $middleName = trim((string)($_POST['middleName'] ?? ''));
+    $email = trim((string)($_POST['email'] ?? ''));
+    $phone = trim((string)($_POST['phone'] ?? ''));
+    $username = trim((string)($_POST['username'] ?? ''));
+    $password = (string)($_POST['password'] ?? '');
+    $confirmPassword = (string)($_POST['confirmPassword'] ?? '');
+    $fullName = trim(implode(' ', array_filter([$firstName, $middleName, $surname], fn($part) => $part !== '')));
+
+    if ($surname === '' || $firstName === '' || $fullName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)
+        || !preg_match('/^[0-9]{10,11}$/', $phone) || !preg_match('/^[A-Za-z0-9._-]{3,255}$/', $username)
+        || strlen($password) < 8 || strlen($password) > 72 || $password !== $confirmPassword) {
+        $error = 'Please check the form fields and make sure the passwords match.';
+    } else {
+        $conn = getDB();
+        try {
+            $emailCheck = $conn->prepare('SELECT cust_id FROM customers WHERE email = ? LIMIT 1');
+            $emailCheck->bind_param('s', $email);
+            $emailCheck->execute();
+            if ($emailCheck->get_result()->num_rows > 0) {
+                throw new DomainException('email');
+            }
+            $conn->begin_transaction();
+            $customer = $conn->prepare('INSERT INTO customers (fullname, email, phone_num) VALUES (?, ?, ?)');
+            $customer->bind_param('sss', $fullName, $email, $phone);
+            $customer->execute();
+            $customerId = $conn->insert_id;
+
+            $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+            $account = $conn->prepare('INSERT INTO customer_accounts (cust_id, username, password_hash, creation_datetime) VALUES (?, ?, ?, NOW())');
+            $account->bind_param('iss', $customerId, $username, $passwordHash);
+            $account->execute();
+            $conn->commit();
+            $conn->close();
+            redirect('signin.php?registered=1');
+        } catch (DomainException $exception) {
+            $conn->close();
+            $error = 'That email is already in use. Please use a different email.';
+        } catch (mysqli_sql_exception $exception) {
+            $conn->rollback();
+            $error = $exception->getCode() === 1062
+                ? 'That username is already in use. Please choose another username.'
+                : 'We could not create your account. Please try again.';
+            $conn->close();
+        }
+    }
+}
+?>
 <!doctype html>
 <html lang="en">
 <head>
@@ -28,7 +82,7 @@
           <a href="index.html#visit">Visit</a>
           <a href="reservation.html">Reservation</a>
         </div>
-        <a class="sign-in" href="signin.html">Sign In</a>
+        <a class="sign-in" href="signin.php">Sign In</a>
       </nav>
     </header>
 
@@ -81,14 +135,14 @@
         </div>
 
         <button class="auth-submit" type="submit">Sign up</button>
-        <p class="form-message" id="signup-message" aria-live="polite"></p>
+        <p class="form-message" id="signup-message" aria-live="polite"><?= h($error) ?></p>
       </form>
       <div class="signup-prompt">
         <span>Already have an account?</span>
-        <a class="signup-button" href="signin.html">Sign In</a>
+        <a class="signup-button" href="signin.php">Sign In</a>
       </div>
     </section>
   </main>
-  <script src="js/signup.js?v=3" charset="utf-8" defer></script>
+  <script src="js/signup.js?v=4" charset="utf-8" defer></script>
 </body>
 </html>

@@ -26,7 +26,7 @@
       if(state.date)shownMonth=new Date(`${state.date}T12:00:00`);
     }
   }
-  const accountHome = 'customer/home.html';
+  const accountHome = 'customer/home.php';
   if (accountMode) {
     $('#reservation-home-link')?.setAttribute('href', `${accountHome}#home`);
     $('#reservation-about-link')?.setAttribute('href', `${accountHome}#about`);
@@ -245,7 +245,7 @@
       <div class="soft-note">${isStandard?'Standard table has no reservation fee and a ₱1,000 minimum food bill. Any difference is added to the bill.':`The ${safe(state.table?.type||'table')} fee is credited to your food bill. Unused amounts are not refunded.`} Cancellation at least 24 hours ahead may qualify for a refund.</div><div class="action-row"><button type="button" class="step-action" data-back>Back</button><span></span></div>`;
   }
   function renderConfirmation(reservation) {
-    const homeUrl=sessionStorage.getItem('bellaAccountMode')==='1'?'customer/home.html':'index.html';
+    const homeUrl=sessionStorage.getItem('bellaAccountMode')==='1'?'customer/home.php':'index.html';
     const guestName=reservation.name || sessionStorage.getItem('bellaAccountName') || 'Guest';
     const preorder=reservation.items.length
       ? reservation.items.map(item=>`<span>${safe(item.name)} ${item.quantity}x</span>`).join(', ')

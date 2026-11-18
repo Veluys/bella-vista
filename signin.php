@@ -1,3 +1,45 @@
+<?php
+require_once __DIR__ . '/includes/auth.php';
+
+$error = isset($_GET['registered']) ? 'Your account was created. Please sign in.' : '';
+if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    $identifier = trim((string)($_POST['email'] ?? ''));
+    $password = (string)($_POST['password'] ?? '');
+    if ($identifier !== '' && $password !== '') {
+        $conn = getDB();
+        $stmt = $conn->prepare("SELECT ca.acc_id AS account_id, ca.cust_id AS subject_id, ca.password_hash, c.fullname, 'customer' AS role FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE (ca.username = ? OR c.email = ?) AND ca.is_archived = 0 LIMIT 1");
+        $stmt->bind_param('ss', $identifier, $identifier);
+        $stmt->execute();
+        $account = $stmt->get_result()->fetch_assoc();
+
+        if (!$account) {
+            $stmt = $conn->prepare("SELECT iu.user_id AS account_id, iu.user_id AS subject_id, iu.password_hash, iu.fullname, LOWER(ir.role_name) AS role FROM internal_users iu JOIN internal_roles ir ON ir.role_id = iu.role_id WHERE iu.email = ? AND iu.is_archived = 0 LIMIT 1");
+            $stmt->bind_param('s', $identifier);
+            $stmt->execute();
+            $account = $stmt->get_result()->fetch_assoc();
+        }
+
+        $conn->close();
+        $validPassword = false;
+        if ($account) {
+            $storedHash = (string)$account['password_hash'];
+            $validPassword = password_verify($password, $storedHash)
+                || (preg_match('/^[a-f0-9]{64}$/i', $storedHash) && hash_equals(strtolower($storedHash), hash('sha256', $password)));
+        }
+
+        if ($validPassword && in_array($account['role'], ['customer', 'staff', 'manager'], true)) {
+            session_regenerate_id(true);
+            $_SESSION['role'] = $account['role'];
+            $_SESSION['user_id'] = (int)$account['subject_id'];
+            $_SESSION['account_id'] = (int)$account['account_id'];
+            $_SESSION['fullname'] = $account['fullname'];
+            $destination = ['customer' => 'customer/home.php', 'staff' => 'staff/index.php', 'manager' => 'manager/index.php'];
+            redirect($destination[$account['role']]);
+        }
+    }
+    $error = 'The username/email or password is incorrect.';
+}
+?>
 <!doctype html>
 <html lang="en">
 <head>
@@ -27,7 +69,7 @@
           <a href="index.html#visit">Visit</a>
           <a href="reservation.html">Reservation</a>
         </div>
-        <a class="sign-in" href="signup.html">Sign Up</a>
+        <a class="sign-in" href="signup.php">Sign Up</a>
       </nav>
     </header>
 
@@ -39,8 +81,8 @@
     <section class="auth-panel" aria-labelledby="signin-heading">
       <h2 id="signin-heading">Sign in</h2>
       <form class="auth-form" id="signin-form" method="post">
-        <label for="email">Email</label>
-        <input id="email" name="email" type="email" placeholder="Enter your email" autocomplete="email" required>
+        <label for="email">Email or username</label>
+        <input id="email" name="email" type="text" placeholder="Enter your email or username" autocomplete="username" required>
 
         <label for="password">Password</label>
         <div class="password-field">
@@ -55,11 +97,11 @@
         </div>
 
         <button class="auth-submit" type="submit">Sign in</button>
-        <p class="form-message" id="form-message" aria-live="polite"></p>
+        <p class="form-message" id="form-message" aria-live="polite"><?= h($error) ?></p>
       </form>
       <div class="signup-prompt">
         <span>don't have an account?</span>
-        <a class="signup-button" href="signup.html">Sign Up</a>
+        <a class="signup-button" href="signup.php">Sign Up</a>
       </div>
     </section>
   </main>
