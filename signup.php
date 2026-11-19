@@ -126,12 +126,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         <div class="signup-field">
           <label for="signup-password">Password</label>
-          <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+          <div class="password-field">
+            <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+            <button class="password-toggle" type="button" data-password-toggle="signup-password" aria-controls="signup-password" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle><path class="eye-slash" d="m3 3 18 18"></path></svg></button>
+          </div>
         </div>
 
         <div class="signup-field">
           <label for="confirm-password">Confirm password</label>
-          <input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+          <div class="password-field">
+            <input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+            <button class="password-toggle" type="button" data-password-toggle="confirm-password" aria-controls="confirm-password" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle><path class="eye-slash" d="m3 3 18 18"></path></svg></button>
+          </div>
         </div>
 
         <button class="auth-submit" type="submit">Sign up</button>
@@ -143,6 +149,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </div>
     </section>
   </main>
-  <script src="js/signup.js?v=4" charset="utf-8" defer></script>
+  <script src="js/signup.js?v=5" charset="utf-8" defer></script>
 </body>
 </html>

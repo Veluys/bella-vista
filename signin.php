@@ -103,6 +103,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <span>don't have an account?</span>
         <a class="signup-button" href="signup.php">Sign Up</a>
       </div>
+      <div class="signup-prompt">
+        <span>Forgot your password?</span>
+        <a class="signup-button" href="reset-password.php">Reset password</a>
+      </div>
     </section>
   </main>
   <script src="js/signin.js?v=3" charset="utf-8" defer></script>

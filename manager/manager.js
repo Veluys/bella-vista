@@ -52,6 +52,9 @@
   let editingStaffId = null;
   let editingMenuId = null;
   let activeInquiryId = null;
+  let pendingDelete = null;
+  let activeOrderFilter = null;
+  let selectedOrderId = null;
 
   const statusClass = (status) => ({
     Available: 'available', Reserved: 'reserved', Occupied: 'occupied', 'Under Maintenance': 'maintenance'
@@ -78,60 +81,103 @@
   const menuRows = document.getElementById('manager-menu-rows');
   const menuDialog = document.getElementById('menu-edit-dialog');
   const menuForm = document.getElementById('menu-edit-form');
+  const orderDialog = document.getElementById('order-detail-dialog');
+  const orderDetailCard = document.getElementById('order-detail-card');
+  const deleteDialog = document.getElementById('delete-confirm-dialog');
 
-  function renderOrders(previousPositions = null) {
-    const orderMetrics = document.getElementById('order-metrics');
-    const ordersGrid = document.getElementById('orders-grid');
-    const counts = Object.fromEntries(orderSteps.map((status) => [status, orders.filter((order) => order.status === status).length]));
-    orderMetrics.innerHTML = orderSteps.map((status) => `<article class="metric-card"><strong>${counts[status]}</strong><span>${status}</span></article>`).join('');
-    document.getElementById('order-count-label').textContent = `${orders.length} orders`;
-    ordersGrid.innerHTML = orderSteps.map((status) => {
-      const statusOrders = orders.filter((order) => order.status === status);
-      const cards = statusOrders.map((order) => {
-        const nextStatus = orderSteps[orderSteps.indexOf(order.status) + 1];
-        const action = nextStatus ? ({ Preparing: 'Start Preparing', Ready: 'Mark Ready', Served: 'Mark Served' }[nextStatus]) : 'Served';
-        const itemRows = order.items.map(([name, quantity, price]) => `<li><span>${escapeHtml(name)} × ${quantity}</span><span>₱${(quantity * price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</span></li>`).join('');
-        const undoButton = order.statusHistory?.length ? `<button class="small-button order-undo" type="button" data-undo="${escapeHtml(order.id)}">Undo</button>` : '';
-        return `<article class="order-card" data-order-card="${escapeHtml(order.id)}"><header class="order-card-header"><div><h4>${escapeHtml(order.id)}</h4><p>${escapeHtml(order.customer)}</p></div><span class="status-pill order-status ${order.status.toLowerCase()}">${order.status}</span></header><div class="order-card-body"><div class="order-card-meta"><span>Table ${escapeHtml(order.table)}</span><span>${escapeHtml(order.time)}</span></div><ul class="order-items">${itemRows}</ul><div class="order-card-total"><span>Order total</span><strong>₱${order.total.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong></div></div><footer class="order-card-footer"><span class="order-card-meta">${order.items.reduce((sum, item) => sum + item[1], 0)} items</span><div class="order-card-actions">${undoButton}<button class="small-button order-action" type="button" data-advance="${escapeHtml(order.id)}" ${nextStatus ? '' : 'disabled'}>${action}</button></div></footer></article>`;
-      }).join('');
-      return `<section class="manager-order-lane" aria-label="${status} orders">${cards}</section>`;
-    }).join('');
-    if (previousPositions && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      ordersGrid.querySelectorAll('[data-order-card]').forEach((card) => {
-        const previous = previousPositions.get(card.dataset.orderCard);
-        if (!previous) return;
-        const current = card.getBoundingClientRect();
-        const offsetX = previous.left - current.left;
-        const offsetY = previous.top - current.top;
-        if (offsetX || offsetY) card.animate(
-          [{ transform: 'translate(' + offsetX + 'px, ' + offsetY + 'px)' }, { transform: 'translate(0, 0)' }],
-          { duration: 760, easing: 'cubic-bezier(.22,.61,.36,1)' }
-        );
-      });
+  function requestDelete(type, id, label) {
+    pendingDelete = { type, id };
+    document.getElementById('delete-confirm-title').textContent = 'Delete this item?';
+    document.getElementById('delete-confirm-message').textContent = `${label} will be deleted. This action cannot be undone.`;
+    deleteDialog.showModal();
+  }
+
+  function confirmDelete() {
+    if (!pendingDelete) return;
+    const { type, id } = pendingDelete;
+    pendingDelete = null;
+    deleteDialog.close();
+    if (type === 'table') {
+      tables = tables.filter((table) => table.id !== Number(id));
+      render();
+    } else if (type === 'menu') {
+      menuItems = menuItems.filter((item) => Number(item.id) !== Number(id));
+      renderMenu();
+    } else if (type === 'staff') {
+      staffAccounts = staffAccounts.filter((staff) => staff.id !== id);
+      renderStaff();
     }
-    ordersGrid.querySelectorAll('[data-undo]').forEach((button) => button.addEventListener('click', () => {
-      undoOrder(button.dataset.undo);
-    }));
-    ordersGrid.querySelectorAll('[data-advance]').forEach((button) => button.addEventListener('click', () => {
+  }
+
+  function renderOrderCard(order) {
+    const nextStatus = orderSteps[orderSteps.indexOf(order.status) + 1];
+    const action = nextStatus ? ({ Preparing: 'Start Preparing', Ready: 'Mark Ready', Served: 'Mark Served' }[nextStatus]) : 'Served';
+    const itemRows = order.items.map(([name, quantity, price]) => `<li><span>${escapeHtml(name)} × ${quantity}</span><span>₱${(quantity * price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</span></li>`).join('');
+    const undoButton = order.statusHistory?.length ? `<button class="small-button order-undo" type="button" data-undo="${escapeHtml(order.id)}">Undo</button>` : '';
+    return `<article class="order-card"><header class="order-card-header"><div><h4>${escapeHtml(order.id)}</h4><p>${escapeHtml(order.customer)}</p></div><span class="status-pill order-status ${order.status.toLowerCase()}">${escapeHtml(order.status)}</span></header><div class="order-card-body"><div class="order-card-meta"><span>Table ${escapeHtml(order.table)}</span><span>${escapeHtml(order.placedDate || 'Nov 7, 2026')} · ${escapeHtml(order.time)}</span></div><ul class="order-items">${itemRows}</ul><div class="order-card-total"><span>Order total</span><strong>₱${order.total.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong></div></div><footer class="order-card-footer"><span class="order-card-meta">${order.items.reduce((sum, item) => sum + item[1], 0)} items</span><div class="order-card-actions">${undoButton}<button class="small-button order-action" type="button" data-advance="${escapeHtml(order.id)}" ${nextStatus ? '' : 'disabled'}>${action}</button></div></footer></article>`;
+  }
+
+  function refreshOrderDetails() {
+    const order = orders.find((item) => item.id === selectedOrderId);
+    if (!order) {
+      if (orderDialog.open) orderDialog.close();
+      return;
+    }
+    document.getElementById('order-detail-title').textContent = order.id;
+    document.getElementById('order-detail-summary').textContent = `${order.customer} · ${order.placedDate || 'Nov 7, 2026'}`;
+    orderDetailCard.innerHTML = renderOrderCard(order);
+    bindOrderActions(orderDetailCard);
+  }
+
+  function bindOrderActions(container) {
+    container.querySelectorAll('[data-undo]').forEach((button) => button.addEventListener('click', () => undoOrder(button.dataset.undo)));
+    container.querySelectorAll('[data-advance]').forEach((button) => button.addEventListener('click', () => {
       const order = orders.find((item) => item.id === button.dataset.advance);
+      if (!order) return;
       const nextIndex = orderSteps.indexOf(order.status) + 1;
       if (nextIndex < orderSteps.length) {
         if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
         order.statusHistory.push(order.status);
         order.status = orderSteps[nextIndex];
         if (order.status === 'Served') {
-          order.justCompleted = true;
-          order.previousOrderIndex = orders.indexOf(order);
-          order.justMoved = true;
-          const previousPositions = new Map(Array.from(ordersGrid.querySelectorAll('[data-order-card]')).map((card) => [card.dataset.orderCard, card.getBoundingClientRect()]));
-          orders.splice(order.previousOrderIndex, 1);
+          orders.splice(orders.indexOf(order), 1);
           orders.push(order);
-          renderOrders(previousPositions);
-          return;
         }
       }
       renderOrders();
     }));
+  }
+
+  function renderOrders() {
+    const orderMetrics = document.getElementById('order-metrics');
+    const ordersGrid = document.getElementById('orders-grid');
+    const counts = Object.fromEntries(orderSteps.map((status) => [status, orders.filter((order) => order.status === status).length]));
+    orderMetrics.innerHTML = orderSteps.map((status) => `<button class="metric-card order-filter${activeOrderFilter === status ? ' active' : ''}" type="button" data-order-filter="${status}" aria-pressed="${activeOrderFilter === status}"><strong>${counts[status]}</strong><span>${status}</span></button>`).join('');
+    orderMetrics.querySelectorAll('[data-order-filter]').forEach((button) => button.addEventListener('click', () => {
+      const status = button.dataset.orderFilter;
+      activeOrderFilter = activeOrderFilter === status ? null : status;
+      renderOrders();
+    }));
+    const visibleOrders = activeOrderFilter ? orders.filter((order) => order.status === activeOrderFilter) : orders;
+    document.getElementById('order-count-label').textContent = activeOrderFilter ? `${visibleOrders.length} ${activeOrderFilter.toLowerCase()} orders` : `${orders.length} orders`;
+    ordersGrid.innerHTML = visibleOrders.length
+      ? visibleOrders.map((order) => `<tr class="manager-order-row" data-open-order="${escapeHtml(order.id)}" tabindex="0" aria-label="View details for order ${escapeHtml(order.id)}"><td><button class="manager-order-open" type="button">${escapeHtml(order.id)}</button></td><td>${escapeHtml(order.customer)}</td><td>${escapeHtml(order.table)}</td><td>${escapeHtml(order.placedDate || 'Nov 7, 2026')}</td><td><span class="status-pill order-status ${order.status.toLowerCase()}">${escapeHtml(order.status)}</span></td></tr>`).join('')
+      : `<tr><td class="manager-orders-empty" colspan="5">No ${escapeHtml(activeOrderFilter.toLowerCase())} orders right now.</td></tr>`;
+    const openOrder = (row) => {
+      selectedOrderId = row.dataset.openOrder;
+      refreshOrderDetails();
+      if (!orderDialog.open) orderDialog.showModal();
+    };
+    ordersGrid.querySelectorAll('[data-open-order]').forEach((row) => {
+      row.addEventListener('click', () => openOrder(row));
+      row.addEventListener('keydown', (event) => {
+        if (event.key === 'Enter' || event.key === ' ') {
+          event.preventDefault();
+          openOrder(row);
+        }
+      });
+    });
+    if (orderDialog.open) refreshOrderDetails();
   }
 
   function undoOrder(orderId) {
@@ -221,8 +267,8 @@
     }).join('');
     menuRows.querySelectorAll('[data-menu-edit]').forEach((button) => button.addEventListener('click', () => openMenuEdit(Number(button.dataset.menuEdit))));
     menuRows.querySelectorAll('[data-menu-delete]').forEach((button) => button.addEventListener('click', () => {
-      menuItems = menuItems.filter((item) => Number(item.id) !== Number(button.dataset.menuDelete));
-      renderMenu();
+      const item = menuItems.find((entry) => Number(entry.id) === Number(button.dataset.menuDelete));
+      if (item) requestDelete('menu', item.id, item.name);
     }));
   }
 
@@ -272,8 +318,8 @@
 
     staffRows.querySelectorAll('[data-staff-edit]').forEach((button) => button.addEventListener('click', () => openStaffEdit(button.dataset.staffEdit)));
     staffRows.querySelectorAll('[data-staff-delete]').forEach((button) => button.addEventListener('click', () => {
-      staffAccounts = staffAccounts.filter((staff) => staff.id !== button.dataset.staffDelete);
-      renderStaff();
+      const staff = staffAccounts.find((entry) => entry.id === button.dataset.staffDelete);
+      if (staff) requestDelete('staff', staff.id, staff.fullname);
     }));
   }
 
@@ -328,8 +374,8 @@
 
     rows.querySelectorAll('[data-edit]').forEach((button) => button.addEventListener('click', () => openEdit(Number(button.dataset.edit))));
     rows.querySelectorAll('[data-delete]').forEach((button) => button.addEventListener('click', () => {
-      tables = tables.filter((table) => table.id !== Number(button.dataset.delete));
-      render();
+      const table = tables.find((entry) => entry.id === Number(button.dataset.delete));
+      if (table) requestDelete('table', table.id, `Room / table ${table.code}`);
     }));
   }
 
@@ -395,6 +441,15 @@
   document.getElementById('add-table-button').addEventListener('click', openAdd);
   document.getElementById('close-edit-dialog').addEventListener('click', () => dialog.close());
   document.getElementById('cancel-edit-dialog').addEventListener('click', () => dialog.close());
+  document.getElementById('confirm-delete-button').addEventListener('click', confirmDelete);
+  document.getElementById('cancel-delete-button').addEventListener('click', () => {
+    pendingDelete = null;
+    deleteDialog.close();
+  });
+  deleteDialog.addEventListener('close', () => { pendingDelete = null; });
+  deleteDialog.addEventListener('click', (event) => {
+    if (event.target === deleteDialog) deleteDialog.close();
+  });
   document.getElementById('add-staff-button').addEventListener('click', openStaffAdd);
   document.getElementById('close-staff-dialog').addEventListener('click', () => staffDialog.close());
   document.getElementById('cancel-staff-dialog').addEventListener('click', () => staffDialog.close());
@@ -404,6 +459,7 @@
   document.getElementById('add-menu-item-button').addEventListener('click', openMenuAdd);
   document.getElementById('close-menu-dialog').addEventListener('click', () => menuDialog.close());
   document.getElementById('cancel-menu-dialog').addEventListener('click', () => menuDialog.close());
+  document.getElementById('close-order-dialog').addEventListener('click', () => orderDialog.close());
   menuForm.addEventListener('submit', (event) => {
     event.preventDefault();
     const name = document.getElementById('menu-name').value.trim();

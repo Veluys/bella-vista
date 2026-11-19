@@ -13,7 +13,7 @@ requireRole('manager');
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="manager.css?v=11">
+  <link rel="stylesheet" href="manager.css?v=12">
   <link rel="stylesheet" href="../css/site-layout.css?v=4">
 </head>
 <body class="manager-page">
@@ -59,7 +59,12 @@ requireRole('manager');
       <p class="section-subtitle">Follow each order from the kitchen queue through serving.</p>
       <div class="metric-grid order-metrics" id="order-metrics" aria-live="polite"></div>
       <div class="orders-heading"><h3>Order Queue</h3><span id="order-count-label"></span></div>
-      <div class="orders-grid" id="orders-grid" aria-live="polite"></div>
+      <div class="manager-orders-table-wrap">
+        <table id="manager-orders-table" class="manager-orders-table manager-data-table bvd-data-table">
+          <thead><tr><th>Order No.</th><th>Customer Name</th><th>Table Code</th><th>Placed Date</th><th>Status</th></tr></thead>
+          <tbody id="orders-grid" aria-live="polite"></tbody>
+        </table>
+      </div>
     </section>
 
     <section class="manager-section reservations-section manager-view" id="reservations-view" role="tabpanel" aria-labelledby="reservations-tab" data-manager-view="reservations" hidden>
@@ -207,6 +212,17 @@ requireRole('manager');
       <footer class="edit-dialog-actions"><button class="primary-button" type="submit">Save Changes</button><button class="secondary-button" type="button" id="cancel-edit-dialog">Cancel</button></footer>
     </form>
   </dialog>
+  <dialog class="table-edit-dialog delete-confirm-dialog" id="delete-confirm-dialog" aria-labelledby="delete-confirm-title" aria-describedby="delete-confirm-message">
+    <div class="delete-confirm-content">
+      <span class="dialog-kicker">Please confirm</span>
+      <h2 id="delete-confirm-title">Delete this item?</h2>
+      <p id="delete-confirm-message">This item will be removed from this list. You cannot restore it from this page.</p>
+      <footer class="edit-dialog-actions">
+        <button class="delete-confirm-action" id="confirm-delete-button" type="button">Delete</button>
+        <button class="secondary-button" id="cancel-delete-button" type="button">Cancel</button>
+      </footer>
+    </div>
+  </dialog>
   <dialog class="table-edit-dialog account-edit-dialog" id="staff-edit-dialog" aria-labelledby="staff-edit-title">
     <form id="staff-edit-form" method="dialog">
       <header class="edit-dialog-heading"><div><span class="dialog-kicker" id="staff-dialog-kicker">Edit Account</span><h2 id="staff-edit-title">Edit Account</h2><p id="staff-edit-summary"></p></div><button class="dialog-x" type="button" id="close-staff-dialog" aria-label="Close">×</button></header>
@@ -242,7 +258,13 @@ requireRole('manager');
       <footer class="edit-dialog-actions"><button class="primary-button" id="menu-save-button" type="submit">Save Changes</button><button class="secondary-button" type="button" id="cancel-menu-dialog">Cancel</button></footer>
     </form>
   </dialog>
+  <dialog class="table-edit-dialog order-detail-dialog" id="order-detail-dialog" aria-labelledby="order-detail-title">
+    <div class="order-detail-content">
+      <header class="edit-dialog-heading"><div><span class="dialog-kicker">Order details</span><h2 id="order-detail-title">Order</h2><p id="order-detail-summary"></p></div><button class="dialog-x" type="button" id="close-order-dialog" aria-label="Close">×</button></header>
+      <div id="order-detail-card"></div>
+    </div>
+  </dialog>
   <script src="../js/menu-data.js" charset="utf-8"></script>
-  <script src="manager.js?v=6" charset="utf-8" defer></script>
+  <script src="manager.js?v=7" charset="utf-8" defer></script>
 </body>
 </html>

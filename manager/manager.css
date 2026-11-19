@@ -297,3 +297,28 @@ body.menu-table-active .manager-footer { display:none; }
 @media(max-width:520px) { .reports-heading-row { flex-direction:column; gap:12px; } .report-summary-grid { gap:10px; } .report-summary-card { min-height:110px; padding:14px; } .report-summary-card strong { font-size:17px; } .report-panel { padding:16px; } .sales-chart { gap:5px; } .sales-bar-column strong { font-size:7px; } .sales-bar-column small { font-size:7px; } .reservation-metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .related-metric-grid { grid-template-columns:repeat(2,minmax(0,1fr)); } .category-bars > div { grid-template-columns:90px minmax(25px,1fr) 38px; gap:6px; font-size:9px; } }
 @media(max-width:650px) { body.menu-table-active .manager-main { height:calc(100vh - 137px); } body.menu-table-active .menu-section { padding-top:18px; } body.menu-table-active .menu-page-heading { align-items:flex-start; } body.menu-table-active .menu-page-heading h2 { font-size:29px; } body.menu-table-active .menu-add-button { min-width:120px; padding:8px 11px; } }
 @media(max-width:390px) { .availability-grid { grid-template-columns:1fr; } .manager-brand span { font-size:21px; } .manager-brand img { width:34px;height:34px; } }
+
+/* Orders table, order details, and delete confirmation */
+.order-filter { width:100%; border:1px solid #8d5941; color:inherit; text-align:left; font-family:inherit; cursor:pointer; transition:border-color .18s,box-shadow .18s,transform .18s,filter .18s; }
+.order-filter:hover { border-color:#c4a35b; filter:brightness(1.08); transform:translateY(-2px); }
+.order-filter.active { border-color:#e0c278; box-shadow:0 0 0 2px rgba(224,194,120,.42),0 10px 24px #0003; }
+.manager-orders-table-wrap { overflow-x:auto; border:1px solid #d7c29e; border-radius:14px; background:var(--cream); box-shadow:0 12px 28px #0002; }
+.manager-orders-table { width:100%; min-width:680px; border-collapse:collapse; color:#49372c; font-size:13px; }
+.manager-orders-table th { height:52px; padding:14px 20px; color:#796652; background:#f0e7d8; font-weight:500; text-align:left; white-space:nowrap; }
+.manager-orders-table td { height:64px; padding:14px 20px; border-top:1px solid #e4d8c5; white-space:nowrap; }
+.manager-orders-empty { color:#887663; text-align:center; }
+.manager-order-row { transition:background .16s ease; }
+.manager-order-row:hover,.manager-order-row:focus-within { background:#f4ecdf; }
+.manager-order-open { padding:0; border:0; color:#850600; background:none; font:600 15px Lora,Georgia,serif; cursor:pointer; }
+.manager-order-open:hover { text-decoration:underline; text-underline-offset:3px; }
+.order-detail-dialog { width:min(620px,calc(100% - 28px)); max-height:min(90vh,800px); }
+.order-detail-content { padding:22px; }
+.order-detail-content .edit-dialog-heading { margin-bottom:18px; }
+.order-detail-content .order-card { box-shadow:none; }
+.delete-confirm-dialog { width:min(440px,calc(100% - 28px)); }
+.delete-confirm-content { padding:26px; }
+.delete-confirm-content h2 { margin:8px 0 10px; color:#39271e; font:600 23px Lora,Georgia,serif; }
+.delete-confirm-content p { margin:0; color:#806d59; font-size:13px; line-height:1.6; }
+.delete-confirm-content .edit-dialog-actions { margin-top:20px; }
+.delete-confirm-action { flex:1; min-height:40px; border:0; border-radius:8px; color:#fff8ed; background:#850600; font:500 12px Poppins,Arial,sans-serif; cursor:pointer; }
+.delete-confirm-action:hover { filter:brightness(1.08); }
