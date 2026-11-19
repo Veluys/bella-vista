@@ -52,6 +52,7 @@ CREATE TABLE `tables` (
   `table_code` varchar(255) NOT NULL,
   `table_type_id` int NOT NULL,
   `status` ENUM('available', 'reserved', 'occupied', 'clean-up') NOT NULL DEFAULT 'available',
+  `is_archived` BOOLEAN NOT NULL DEFAULT FALSE,
   PRIMARY KEY (`table_id`),
   FOREIGN KEY (`table_type_id`)
       REFERENCES `table_types`(`table_type_id`)

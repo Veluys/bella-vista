@@ -29,7 +29,15 @@ $endTime = $startTime->modify('+2 hours')->format('H:i:s');
 
 try {
     $conn = getDB();
-    $stmt = $conn->prepare("SELECT tt.table_type_id, tt.table_type_name, tt.max_capacity, tt.reservation_fee, tt.description, t.table_id, t.table_code FROM table_types tt JOIN `tables` t ON t.table_type_id = tt.table_type_id WHERE tt.max_capacity >= ? AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.table_id = t.table_id AND r.reservation_date = ? AND r.status NOT IN ('cancelled', 'no-show') AND r.start_time < ? AND r.end_time > ?) ORDER BY tt.table_type_id, t.table_code");
+    $columnResult = $conn->query('SHOW COLUMNS FROM `tables`');
+    $tableColumns = [];
+    while ($column = $columnResult->fetch_assoc()) $tableColumns[] = (string)$column['Field'];
+    $archiveColumn = in_array('is_archived', $tableColumns, true) ? 'is_archived' : (in_array('is_archive', $tableColumns, true) ? 'is_archive' : null);
+    if ($archiveColumn === null) {
+        $conn->close();
+        respond(['success' => false, 'error' => 'Table availability could not be loaded. Please try again.'], 500);
+    }
+    $stmt = $conn->prepare("SELECT tt.table_type_id, tt.table_type_name, tt.max_capacity, tt.reservation_fee, tt.description, t.table_id, t.table_code FROM table_types tt JOIN `tables` t ON t.table_type_id = tt.table_type_id WHERE tt.max_capacity >= ? AND t.`{$archiveColumn}` = 0 AND NOT EXISTS (SELECT 1 FROM reservations r WHERE r.table_id = t.table_id AND r.reservation_date = ? AND r.status NOT IN ('cancelled', 'no-show') AND r.start_time < ? AND r.end_time > ?) ORDER BY tt.table_type_id, t.table_code");
     $stmt->bind_param('isss', $guests, $date, $endTime, $start);
     $stmt->execute();
     $result = $stmt->get_result();

@@ -264,7 +264,6 @@ requireRole('manager');
       <div id="order-detail-card"></div>
     </div>
   </dialog>
-  <script src="../js/menu-data.js" charset="utf-8"></script>
-  <script src="manager.js?v=7" charset="utf-8" defer></script>
+  <script src="manager.js?v=8" charset="utf-8" defer></script>
 </body>
 </html>

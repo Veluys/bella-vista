@@ -1,15 +1,4 @@
 (() => {
-  const seedTables = [
-    { id: 1, code: 'S1', type: 'Standard Room', min: 2, max: 4, status: 'Reserved', occupants: [{ name: 'Melissa Mungcayo', guests: 3, time: '2:00 PM - 4:00 PM' }, { name: 'Julilla J.', guests: 2, time: '8:00 PM - 10:00 PM' }] },
-    { id: 2, code: 'S2', type: 'Standard Room', min: 2, max: 4, status: 'Under Maintenance', occupants: [] },
-    { id: 3, code: 'S3', type: 'Standard Room', min: 2, max: 4, status: 'Occupied', occupants: [{ name: 'JM De Guzman', guests: 2, time: '10:00 AM - 12:00 PM' }, { name: 'Oliver Marquez', guests: 3, time: '12:00 PM - 2:00 PM' }] },
-    { id: 4, code: 'S4', type: 'Standard Room', min: 2, max: 4, status: 'Occupied', occupants: [{ name: 'Margo Mercado', guests: 2, time: '10:00 AM - 12:00 PM' }, { name: 'Ashley Co', guests: 3, time: '2:00 PM - 4:00 PM' }, { name: 'Antonio Luna', guests: 4, time: '6:00 PM - 10:00 PM' }] },
-    { id: 5, code: 'F1', type: 'Family Room', min: 5, max: 8, status: 'Reserved', occupants: [{ name: 'Kate Gonzales', guests: 5, time: '10:00 AM - 1:00 PM' }, { name: 'Love Morales', guests: 6, time: '2:00 PM - 5:00 PM' }] },
-    { id: 6, code: 'F2', type: 'Family Room', min: 5, max: 8, status: 'Available', occupants: [] },
-    { id: 7, code: 'F3', type: 'Family Room', min: 5, max: 8, status: 'Available', occupants: [] },
-    { id: 8, code: 'VIP1', type: 'VIP Function Room', min: 9, max: 20, status: 'Reserved', occupants: [{ name: 'Oscar Vargas', guests: 15, time: '3:00 PM - 6:00 PM' }, { name: 'Ma. Faith Fudo', guests: 10, time: '8:00 PM - 10:00 PM' }] },
-    { id: 9, code: 'VIP2', type: 'VIP Function Room', min: 9, max: 20, status: 'Available', occupants: [] }
-  ];
   const orderSteps = ['Pending', 'Preparing', 'Ready', 'Served'];
   let orders = [
     { id: 'ORD-104', status: 'Pending', table: 'S1', customer: 'Melissa Mungcayo', time: '10:15 AM', items: [['Crispy Pata', 1, 280], ['Iced Tea', 2, 90], ['Garlic Rice', 2, 45], ['Caesar Salad', 1, 210], ['Mango Graham Float', 1, 150], ['Sinigang na Hipon', 1, 340]], total: 1250 },
@@ -24,7 +13,9 @@
     { id: 'ORD-113', status: 'Served', statusHistory: ['Pending', 'Preparing', 'Ready'], table: 'VIP2', customer: 'Walk-in', time: '9:42 AM', items: [['Beef Kare-Kare', 1, 380], ['Steamed Rice', 2, 40]], total: 460 },
     { id: 'ORD-114', status: 'Served', statusHistory: ['Pending', 'Preparing', 'Ready'], table: 'F1', customer: 'Love Morales', time: '9:50 AM', items: [['Halo-Halo Cheesecake', 2, 180], ['Coffee Jelly', 1, 120]], total: 480 }
   ];
-  let menuItems = Array.isArray(window.BELLA_MENU_ITEMS) ? window.BELLA_MENU_ITEMS.map((item) => ({ ...item })) : [];
+  let menuItems = [];
+  let menuTypes = [];
+  let tableTypes = [];
   let staffAccounts = [
     { id: 'MAN-001', fullname: 'Maria Santos', email: 'maria.santos@example.com', role: 'Manager', status: 'Active' },
     { id: 'MAN-002', fullname: 'Juan Reyes', email: 'juan.reyes@example.com', role: 'Manager', status: 'Inactive' },
@@ -47,7 +38,7 @@
     { id: 'INQ-2052', customerId: 'CUST-1056', customer: 'Mia Cruz', message: 'Do you have a vegetarian menu available for dinner service? Please share the options.', date: 'Mar 09, 2026', status: 'New' },
     { id: 'INQ-2056', customerId: 'CUST-1060', customer: 'Ethan Tan', message: 'I missed the confirmation email for my reservation. Can you resend it or confirm the booking details?', date: 'Mar 08, 2026', status: 'Pending' }
   ];
-  let tables = seedTables.map((table) => ({ ...table, occupants: [...table.occupants] }));
+  let tables = [];
   let editingId = null;
   let editingStaffId = null;
   let editingMenuId = null;
@@ -85,25 +76,77 @@
   const orderDetailCard = document.getElementById('order-detail-card');
   const deleteDialog = document.getElementById('delete-confirm-dialog');
 
+  async function recordsRequest(payload) {
+    const response = await fetch('records.php', {
+      method: payload ? 'POST' : 'GET',
+      headers: payload ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
+      body: payload ? JSON.stringify(payload) : undefined,
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || 'The records could not be loaded.');
+    return result;
+  }
+
+  function setTableTypeOptions(selectedId) {
+    typeInput.innerHTML = tableTypes.map((type) => `<option value="${type.id}">${escapeHtml(type.name)}</option>`).join('');
+    if (selectedId !== undefined) typeInput.value = String(selectedId);
+    typeInput.dispatchEvent(new Event('change'));
+  }
+
+  function setMenuTypeOptions(selectedId) {
+    const select = document.getElementById('menu-category');
+    select.innerHTML = menuTypes.map((type) => `<option value="${type.id}">${escapeHtml(type.name)}</option>`).join('');
+    if (selectedId !== undefined) select.value = String(selectedId);
+  }
+
+  async function loadManagerRecords() {
+    try {
+      const result = await recordsRequest();
+      tables = result.tables;
+      tableTypes = result.tableTypes;
+      menuItems = result.menuItems;
+      menuTypes = result.menuTypes;
+      setTableTypeOptions(tableTypes[0]?.id);
+      setMenuTypeOptions(menuTypes[0]?.id);
+      render();
+      renderMenu();
+    } catch (error) {
+      rows.innerHTML = `<tr><td colspan="5">${escapeHtml(error.message)}</td></tr>`;
+      menuRows.innerHTML = `<tr><td colspan="8">${escapeHtml(error.message)}</td></tr>`;
+      document.getElementById('menu-summary').textContent = '';
+    }
+  }
+
   function requestDelete(type, id, label) {
     pendingDelete = { type, id };
     document.getElementById('delete-confirm-title').textContent = 'Delete this item?';
-    document.getElementById('delete-confirm-message').textContent = `${label} will be deleted. This action cannot be undone.`;
+    document.getElementById('delete-confirm-message').textContent = type === 'table' || type === 'menu'
+      ? `${label} will be archived and removed from the website.`
+      : `${label} will be deleted. This action cannot be undone.`;
     deleteDialog.showModal();
   }
 
-  function confirmDelete() {
+  async function confirmDelete() {
     if (!pendingDelete) return;
     const { type, id } = pendingDelete;
+    if (type === 'table' || type === 'menu') {
+      const button = document.getElementById('confirm-delete-button');
+      button.disabled = true;
+      try {
+        await recordsRequest({ action: 'delete', kind: type, id: Number(id) });
+        pendingDelete = null;
+        deleteDialog.close();
+        await loadManagerRecords();
+      } catch (error) {
+        document.getElementById('delete-confirm-message').textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
     pendingDelete = null;
     deleteDialog.close();
-    if (type === 'table') {
-      tables = tables.filter((table) => table.id !== Number(id));
-      render();
-    } else if (type === 'menu') {
-      menuItems = menuItems.filter((item) => Number(item.id) !== Number(id));
-      renderMenu();
-    } else if (type === 'staff') {
+    if (type === 'staff') {
       staffAccounts = staffAccounts.filter((staff) => staff.id !== id);
       renderStaff();
     }
@@ -283,7 +326,7 @@
     document.getElementById('menu-dialog-summary').textContent = '[' + item.name + ']';
     document.getElementById('menu-name').value = item.name;
     document.getElementById('menu-description').value = item.description;
-    document.getElementById('menu-category').value = String(item.categoryId);
+    setMenuTypeOptions(item.categoryId);
     document.getElementById('menu-prep-time').value = item.prepMinutes;
     document.getElementById('menu-price').value = Number(item.price).toFixed(2);
     document.getElementById('menu-availability').value = item.isAvailable === false ? '0' : '1';
@@ -299,7 +342,7 @@
     document.getElementById('menu-dialog-title').textContent = 'Add Dish';
     document.getElementById('menu-save-button').textContent = 'Save';
     document.getElementById('menu-dialog-summary').textContent = '';
-    document.getElementById('menu-category').value = '1';
+    setMenuTypeOptions(menuTypes[0]?.id);
     document.getElementById('menu-prep-time').value = '15';
     document.getElementById('menu-price').value = '100.00';
     document.getElementById('menu-availability').value = '1';
@@ -387,7 +430,7 @@
     document.getElementById('table-edit-title').textContent = 'Edit Room / Table';
     document.getElementById('table-edit-summary').textContent = `${table.code} · ${table.type}`;
     codeInput.value = table.code;
-    typeInput.value = table.type;
+    setTableTypeOptions(table.typeId);
     minInput.value = table.min;
     maxInput.value = table.max;
     statusInput.value = table.status;
@@ -402,21 +445,20 @@
     document.getElementById('table-edit-summary').textContent = 'Enter the new room or table details.';
     form.reset();
     codeInput.value = '';
-    typeInput.value = 'Standard Room';
-    minInput.value = 2;
-    maxInput.value = 4;
+    setTableTypeOptions(tableTypes[0]?.id);
     statusInput.value = 'Available';
     formError.textContent = '';
     dialog.showModal();
   }
 
   typeInput.addEventListener('change', () => {
-    const capacity = { 'Standard Room': [2, 4], 'Family Room': [5, 8], 'VIP Function Room': [9, 20] }[typeInput.value];
-    minInput.value = capacity[0];
-    maxInput.value = capacity[1];
+    const type = tableTypes.find((item) => item.id === Number(typeInput.value));
+    if (!type) return;
+    minInput.value = type.min;
+    maxInput.value = type.max;
   });
 
-  form.addEventListener('submit', (event) => {
+  form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const code = codeInput.value.trim();
     const min = Number(minInput.value);
@@ -425,17 +467,22 @@
       formError.textContent = 'Enter a valid guest capacity range.';
       return;
     }
-    if (tables.some((table) => table.code.toLowerCase() === code.toLowerCase() && table.id !== editingId)) {
-      formError.textContent = 'That room or table code is already in use.';
+    const typeId = Number(typeInput.value);
+    if (!typeId || !tableTypes.some((type) => type.id === typeId)) {
+      formError.textContent = 'Choose a valid room or table type.';
       return;
     }
-    if (editingId === null) {
-      tables.push({ id: Date.now(), code, type: typeInput.value, min, max, status: statusInput.value, occupants: [] });
-    } else {
-      tables = tables.map((table) => table.id === editingId ? { ...table, code, type: typeInput.value, min, max, status: statusInput.value } : table);
+    const saveButton = form.querySelector('[type="submit"]');
+    saveButton.disabled = true;
+    try {
+      await recordsRequest({ action: 'save', kind: 'table', id: editingId || 0, code, typeId, min, max, status: statusInput.value });
+      dialog.close();
+      await loadManagerRecords();
+    } catch (error) {
+      formError.textContent = error.message;
+    } finally {
+      saveButton.disabled = false;
     }
-    render();
-    dialog.close();
   });
 
   document.getElementById('add-table-button').addEventListener('click', openAdd);
@@ -460,12 +507,12 @@
   document.getElementById('close-menu-dialog').addEventListener('click', () => menuDialog.close());
   document.getElementById('cancel-menu-dialog').addEventListener('click', () => menuDialog.close());
   document.getElementById('close-order-dialog').addEventListener('click', () => orderDialog.close());
-  menuForm.addEventListener('submit', (event) => {
+  menuForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = document.getElementById('menu-name').value.trim();
     const description = document.getElementById('menu-description').value.trim();
     const categoryId = Number(document.getElementById('menu-category').value);
-    const category = { 1: 'Main Courses/Specialties', 2: 'Appetizers & Soups', 3: 'Desserts & Drinks' }[categoryId];
+    const category = menuTypes.find((type) => type.id === categoryId)?.name;
     const prepMinutes = Number(document.getElementById('menu-prep-time').value);
     const price = Number(document.getElementById('menu-price').value);
     const isAvailable = document.getElementById('menu-availability').value === '1';
@@ -474,19 +521,21 @@
       formMessage.textContent = 'Enter a valid preparation time and price.';
       return;
     }
-    const duplicateName = menuItems.some((item) => Number(item.id) !== editingMenuId && item.name.toLowerCase() === name.toLowerCase());
-    if (duplicateName) {
-      formMessage.textContent = 'A dish with that name already exists.';
+    if (!category) {
+      formMessage.textContent = 'Choose a valid menu category.';
       return;
     }
-    if (editingMenuId !== null) {
-      menuItems = menuItems.map((item) => Number(item.id) === editingMenuId ? { ...item, description, categoryId, category, prepMinutes, price, isAvailable } : item);
-    } else {
-      const id = Math.max(0, ...menuItems.map((item) => Number(item.id) || 0)) + 1;
-      menuItems.push({ id, categoryId, category, name, description, price, prepMinutes, isAvailable });
+    const saveButton = document.getElementById('menu-save-button');
+    saveButton.disabled = true;
+    try {
+      await recordsRequest({ action: 'save', kind: 'menu', id: editingMenuId || 0, name, description, categoryId, prepMinutes, price, isAvailable });
+      menuDialog.close();
+      await loadManagerRecords();
+    } catch (error) {
+      formMessage.textContent = error.message;
+    } finally {
+      saveButton.disabled = false;
     }
-    renderMenu();
-    menuDialog.close();
   });
   inquiryReplyForm.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -542,4 +591,5 @@
   renderCustomers();
   renderMenu();
   render();
+  void loadManagerRecords();
 })();
