@@ -105,7 +105,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       </div>
       <div class="signup-prompt">
         <span>Forgot your password?</span>
-        <a class="signup-button" href="reset-password.php">Reset password</a>
+        <a class="signup-button" href="customer/reset-password.php">Reset password</a>
       </div>
     </section>
   </main>

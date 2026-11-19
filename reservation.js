@@ -10,7 +10,7 @@
   const menuItems = Array.isArray(window.BELLA_MENU_ITEMS) ? window.BELLA_MENU_ITEMS : [];
   let shownMonth = startOfMonth(minBookingDate());
   const starts = ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
-  const demoTables = Array.isArray(window.BELLA_TABLES) ? window.BELLA_TABLES : [];
+  let availabilityRequest = 0;
   const accountMode = sessionStorage.getItem('bellaAccountMode') === '1';
   const editMode = accountMode && sessionStorage.getItem('bellaEditReservation') === '1';
   let previousReservation = null;
@@ -19,7 +19,7 @@
     if (previousReservation) {
       state.date=previousReservation.date||'';state.guests=Number(previousReservation.guests)||5;
       state.start=previousReservation.start||'';state.tableId=Number(previousReservation.tableId)||0;
-      state.table=demoTables.find(table=>table.id===state.tableId)||null;
+      state.table=null;
       state.items=new Map((previousReservation.items||[]).filter(item=>item.id).map(item=>[Number(item.id),Number(item.quantity)||0]));
       state.name=previousReservation.name||'';state.email=previousReservation.email||'';
       state.payment=previousReservation.payment||'cashless';
@@ -152,23 +152,53 @@
   }
   function renderTimeTable() {
     return `${stepHeader('Choose a time and table','Dining reservations are two hours. Choose from the tables listed as available.')}
-      <div class="inline-select"><label class="field">Start time<select id="start-time"><option value="">Pick a start time</option>${starts.map(time=>`<option value="${time}" ${state.start===time?'selected':''}>${timeLabel(time)} – ${timeLabel(endTime(time))}</option>`).join('')}</select></label><p class="time-note">Your table is reserved for two hours.</p></div><div id="table-results"></div><div class="panel-error" id="step-error" role="status"></div>${stepActions('Back','Continue')}`;
+      <div class="inline-select"><label class="field">Start time<select id="start-time" required><option value="" disabled ${state.start?'':'selected'} hidden>Pick a start time</option>${starts.map(time=>`<option value="${time}" ${state.start===time?'selected':''}>${timeLabel(time)} – ${timeLabel(endTime(time))}</option>`).join('')}</select></label><p class="time-note">Your table is reserved for two hours.</p></div><div id="table-results"></div><div class="panel-error" id="step-error" role="status"></div>${stepActions('Back','Continue')}`;
   }
-  function renderTableResults(tables, message = '') {
+  function renderTableResults(types, message = '') {
     const el = $('#table-results'); if (!el) return;
     if (message) { el.innerHTML = `<div class="soft-note">${safe(message)}</div>`; return; }
-    if (!tables.length) { el.innerHTML = '<div class="soft-note">No suitable tables are open for this time. Try another start time.</div>'; return; }
-    el.innerHTML = `<div class="table-choice-grid">${tables.map(table=>`<button type="button" class="table-choice ${state.tableId===table.id?'selected':''}" data-table="${table.id}"><span><strong>${safe(table.code)} · ${safe(table.type)}</strong><small>Seats up to ${table.capacity} · ${table.type.toLowerCase()==='standard'?'₱1,000 minimum food bill':'fee credited to food bill'}</small></span><b>${money(table.fee)}</b></button>`).join('')}</div>`;
-    el.querySelectorAll('[data-table]').forEach(button=>button.addEventListener('click',()=>{
-      const selected=tables.find(table=>table.id===Number(button.dataset.table));
-      state.table=selected;state.tableId=selected.id;renderTableResults(tables);updateSummary();
+    if (!types.length) { el.innerHTML = '<div class="soft-note">No suitable table types are available for this time. Try another start time.</div>'; return; }
+    el.innerHTML = `<div class="table-type-grid">${types.map(type=>{
+      const selectedId=state.table?.typeId===type.id?state.tableId:0;
+      return `<article class="table-type-card${selectedId?' selected':''}"><div class="table-type-heading"><h3>${safe(type.name)}</h3><b>${money(type.fee)}</b></div><p>${safe(type.description||'Choose a table from this type.')}</p><label class="table-code-label" for="table-code-${type.id}">Table code</label><select id="table-code-${type.id}" class="table-code-select" data-table-type="${type.id}" required><option value="" disabled ${selectedId?'':'selected'} hidden>Select a table code</option>${type.tables.map(table=>`<option value="${safe(table.code)}" ${selectedId===table.id?'selected':''}>${safe(table.code)}</option>`).join('')}</select></article>`;
+    }).join('')}</div>`;
+    el.querySelectorAll('[data-table-type]').forEach(select=>select.addEventListener('change',()=>{
+      const type=types.find(item=>item.id===Number(select.dataset.tableType));
+      const selected=type?.tables.find(table=>table.code===select.value);
+      if (!type || !selected) { state.table=null;state.tableId=0; }
+      else {
+        state.table={id:selected.id,code:selected.code,type:type.name,typeId:type.id,capacity:type.capacity,fee:type.fee,description:type.description};
+        state.tableId=selected.id;
+      }
+      renderTableResults(types);updateSummary();
     }));
   }
-  function loadAvailability() {
-    state.table=null;state.tableId=0;updateSummary();
-    if (!state.date || !state.start) return renderTableResults([], 'Choose a start time to check table availability.');
-    const available=demoTables.filter(table=>table.capacity>=state.guests && table.status==='available');
-    renderTableResults(available);
+  async function loadAvailability() {
+    const requestId=++availabilityRequest;
+    const preferredTableId=state.tableId;
+    state.table=null;updateSummary();
+    if (!state.date || !state.start) { state.tableId=0;return renderTableResults([], 'Choose a start time to check table availability.'); }
+    renderTableResults([], 'Checking table availability...');
+    const query=new URLSearchParams({date:state.date,start:state.start,guests:String(state.guests||1)});
+    try {
+      const response=await fetch(`customer/reservation-availability.php?${query.toString()}`,{headers:{Accept:'application/json'}});
+      const result=await response.json();
+      if(requestId!==availabilityRequest)return;
+      if(!response.ok||!result.success)throw new Error(result.error||'Availability could not be loaded.');
+      const types=Array.isArray(result.types)?result.types:[];
+      const matchingType=types.find(type=>type.tables.some(table=>table.id===preferredTableId));
+      const matchingTable=matchingType?.tables.find(table=>table.id===preferredTableId);
+      if(matchingType&&matchingTable){
+        state.table={id:matchingTable.id,code:matchingTable.code,type:matchingType.name,typeId:matchingType.id,capacity:matchingType.capacity,fee:matchingType.fee,description:matchingType.description};
+        state.tableId=matchingTable.id;
+      }else{state.table=null;state.tableId=0;}
+      renderTableResults(types);updateSummary();
+    } catch(error) {
+      if(requestId!==availabilityRequest)return;
+      state.table=null;state.tableId=0;
+      renderTableResults([],error.message||'Availability could not be loaded. Please try again.');
+      updateSummary();
+    }
   }
   function renderPreorder() {
     const categories=[...new Set(menuItems.map(item=>Number(item.categoryId)))].sort((a,b)=>a-b);
@@ -425,7 +455,7 @@
       panel.querySelectorAll('[data-guests]').forEach(btn=>btn.classList.toggle('selected',Number(btn.dataset.guests)===guests));updateSummary();
     });
     panel.querySelectorAll('[data-guests]').forEach(button=>button.addEventListener('click',()=>{state.guests=Number(button.dataset.guests);renderStep();}));
-    $('#start-time')?.addEventListener('change',event=>{state.start=event.target.value;loadAvailability();});
+    $('#start-time')?.addEventListener('change',event=>{state.start=event.target.value;state.table=null;state.tableId=0;loadAvailability();});
     panel.querySelectorAll('[data-category]').forEach(button=>button.addEventListener('click',()=>{state.categoryId=Number(button.dataset.category);renderStep();}));
     const menuSearch=$('#menu-search');
     if(menuSearch){

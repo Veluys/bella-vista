@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/../includes/auth.php';
 
 if (empty($_SESSION['password_reset_csrf'])) {
     $_SESSION['password_reset_csrf'] = bin2hex(random_bytes(32));
@@ -56,24 +56,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0a0707">
-  <link rel="icon" type="image/png" href="assets/images/favicon.png">
+  <link rel="icon" type="image/png" href="../assets/images/favicon.png">
   <title>Reset Password | Bella Vista Dining</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/home.css?v=10">
-  <link rel="stylesheet" href="css/signin.css?v=3">
-  <link rel="stylesheet" href="css/reset-password.css?v=1">
-  <link rel="stylesheet" href="css/site-layout.css?v=4">
+  <link rel="stylesheet" href="../css/home.css?v=10">
+  <link rel="stylesheet" href="../css/signin.css?v=3">
+  <link rel="stylesheet" href="reset-password.css?v=1">
+  <link rel="stylesheet" href="../css/site-layout.css?v=4">
 </head>
 <body class="public-site reset-password-page">
   <main class="landing auth-page" id="home">
     <div class="shade" aria-hidden="true"></div>
     <header class="topbar">
       <nav class="navigation" aria-label="Main navigation">
-        <a class="brand" href="index.html#home" aria-label="Bella Vista Dining home"><img src="assets/images/bella-vista-logo.png" alt="Bella Vista Dining logo"></a>
-        <div class="nav-links"><a href="index.html#home">Home</a><a href="index.html#about">About</a><a href="index.html#menu">Menu</a><a href="index.html#visit">Visit</a><a href="reservation.html">Reservation</a></div>
-        <a class="sign-in" href="signin.php">Sign In</a>
+        <a class="brand" href="../index.html#home" aria-label="Bella Vista Dining home"><img src="../assets/images/bella-vista-logo.png" alt="Bella Vista Dining logo"></a>
+        <div class="nav-links"><a href="../index.html#home">Home</a><a href="../index.html#about">About</a><a href="../index.html#menu">Menu</a><a href="../index.html#visit">Visit</a><a href="../reservation.html">Reservation</a></div>
+        <a class="sign-in" href="../signin.php">Sign In</a>
       </nav>
     </header>
     <section class="hero-copy" aria-label="Bella Vista Dining">
@@ -94,9 +94,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <button class="auth-submit" type="submit">Reset password</button>
         <p class="form-message" id="reset-message" aria-live="polite"><?= h($error !== '' ? $error : $message) ?></p>
       </form>
-      <div class="signup-prompt"><span>Remembered your password?</span><a class="signup-button" href="signin.php">Sign In</a></div>
+      <div class="signup-prompt"><span>Remembered your password?</span><a class="signup-button" href="../signin.php">Sign In</a></div>
     </section>
   </main>
-  <script src="js/reset-password.js?v=1" charset="utf-8" defer></script>
+  <script src="reset-password.js?v=1" charset="utf-8" defer></script>
 </body>
 </html>

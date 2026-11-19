@@ -164,6 +164,19 @@
  .qty-control button{width:22px;height:22px}
  .res-footer{margin-top:14px;font-size:8px}
 }
+
+/* Table type cards with database-backed table-code selection */
+.table-type-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;max-height:310px;overflow:auto;padding:1px}
+.table-type-card{min-width:0;padding:12px;border:1px solid #dacebb;border-radius:9px;background:#fff;color:#554539}
+.table-type-card.selected{border-color:#9d0710;background:#fff8f2}
+.table-type-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.table-type-heading h3{margin:0;color:#33221d;font:600 15px var(--serif)}
+.table-type-heading b{color:#780002;font-size:11px;white-space:nowrap}
+.table-type-card p{min-height:30px;margin:7px 0 10px;color:#806f5d;font-size:9px;line-height:1.5}
+.table-code-label{display:block;margin-bottom:5px;color:#736353;font-size:9px;font-weight:600}
+.table-code-select{width:100%;min-height:36px;padding:6px 9px;border:1px solid #dacebb;border-radius:7px;background:#fff;color:#554539;font-size:10px}
+.table-code-select:focus{border-color:#b79b60;outline:none;box-shadow:0 0 0 3px #cfb77c30}
+@media(max-width:680px){.table-type-grid{grid-template-columns:1fr;max-height:340px}.table-type-heading h3{font-size:16px}.table-type-card p,.table-code-label{font-size:10px}}
 .guest-preset,.calendar-days button:not(:disabled),.table-choice,.qty-control button{border:1px solid #dfd0bd;border-radius:8px;background:#eee5d7;color:#554539;transition:background .16s,border-color .16s,color .16s,transform .16s}
 .guest-preset:hover,.calendar-days button:hover:not(:disabled),.table-choice:hover,.qty-control button:hover{border-color:#c8ad78;background:#e7d9c6}
 .guest-preset.selected,.calendar-days button.selected,.table-choice.selected{border-color:#850006;background:#850006;color:#fff}
