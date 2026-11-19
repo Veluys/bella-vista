@@ -7,7 +7,9 @@
     items: new Map(), name: '', email: '', phone: '', notes: '', payment: 'cashless', policyAccepted: false,
     categoryId: 0, menuQuery: '', availabilityFilter: 'all', priceFilter: 'all', menuSort: 'menu',
   };
-  const menuItems = Array.isArray(window.BELLA_MENU_ITEMS) ? window.BELLA_MENU_ITEMS : [];
+  let menuItems = [];
+  let menuItemsLoaded = false;
+  let menuItemsLoadError = '';
   let shownMonth = startOfMonth(minBookingDate());
   const starts = ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
   let availabilityRequest = 0;
@@ -75,6 +77,29 @@
     return [...state.items.entries()].filter(([,quantity]) => quantity > 0).map(([id,quantity]) => {
       const item = menuItems.find(row => row.id === Number(id)); return item ? {item,quantity} : null;
     }).filter(Boolean);
+  }
+  async function loadMenuItems() {
+    try {
+      const response = await fetch('customer/reservation-menu.php', {headers:{Accept:'application/json'}});
+      const result = await response.json();
+      if (!response.ok || !result.success || !Array.isArray(result.items)) {
+        throw new Error(result.error || 'Menu items could not be loaded.');
+      }
+      menuItems = result.items.map(item => ({
+        id: Number(item.id),
+        categoryId: Number(item.categoryId),
+        category: String(item.category || 'Menu'),
+        name: String(item.name || ''),
+        description: String(item.description || ''),
+        prepMinutes: Number(item.prepMinutes) || 0,
+        price: Number(item.price) || 0,
+        isAvailable: Boolean(item.isAvailable),
+      }));
+    } catch (_) {
+      menuItemsLoadError = 'Menu items could not be loaded. Please try again.';
+    }
+    menuItemsLoaded = true;
+    if (state.step === 3) renderMenuResults();
   }
   function subtotal() { return pickedItems().reduce((total,row) => total + row.item.price * row.quantity, 0); }
   function updateSummary() {
@@ -202,7 +227,7 @@
   }
   function renderPreorder() {
     const categories=[...new Set(menuItems.map(item=>Number(item.categoryId)))].sort((a,b)=>a-b);
-    const categoryNames={1:'Main courses',2:'Appetizers & soups',3:'Dessert & drinks'};
+    const categoryNames=Object.fromEntries(menuItems.map(item=>[Number(item.categoryId),item.category]));
     return `${stepHeader('Pick a menu','Add preorder items now or skip this step. You can place or cancel preorder items until three hours before your reservation.')}
       <div class="preorder-search"><input id="menu-search" type="search" placeholder="Search dishes or ingredients..." aria-label="Search dishes or ingredients"><button type="button" id="menu-search-button">Search</button></div>
       <div class="category-tabs"><button type="button" class="category-tab ${state.categoryId===0?'active':''}" data-category="0">All · ${menuItems.length}</button>${categories.map(id=>`<button type="button" class="category-tab ${id===state.categoryId?'active':''}" data-category="${id}">${safe(categoryNames[id]||menuItems.find(item=>Number(item.categoryId)===id)?.category||'Menu')} · ${menuItems.filter(item=>Number(item.categoryId)===id).length}</button>`).join('')}</div>
@@ -234,10 +259,12 @@
     const list=$('#menu-list');
     const summary=$('#menu-result-summary');
     if(!list||!summary)return;
+    if(!menuItemsLoaded){summary.textContent='';list.innerHTML='<p class="soft-note">Loading menu items...</p>';return;}
+    if(menuItemsLoadError){summary.textContent='';list.innerHTML=`<p class="soft-note">${safe(menuItemsLoadError)}</p>`;return;}
     const shown=filteredPreorderItems();
     const available=shown.filter(item=>item.isAvailable!==false).length;
     summary.textContent=`${shown.length} ${shown.length===1?'dish':'dishes & drinks'} · ${available} available`;
-    const categoryNames={1:'Main Courses / Specialties',2:'Appetizers & Soups',3:'Dessert & Drinks'};
+    const categoryNames=Object.fromEntries(menuItems.map(item=>[Number(item.categoryId),item.category]));
     const categoryIds=state.categoryId===0?[...new Set(shown.map(item=>Number(item.categoryId)))].sort((a,b)=>a-b):[state.categoryId];
     const groups=categoryIds.map(id=>{
       const items=shown.filter(item=>Number(item.categoryId)===id);
@@ -501,4 +528,5 @@
   $('#reserve-button').addEventListener('click',submitReservation);
 
   renderStep();
+  void loadMenuItems();
 })();
