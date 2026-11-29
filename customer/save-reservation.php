@@ -1,0 +1,177 @@
+<?php
+require_once __DIR__ . '/../includes/config.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, max-age=0');
+
+function respond(array $payload, int $status = 200): never
+{
+    http_response_code($status);
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    respond(['success' => false, 'error' => 'Use POST to save a reservation.'], 405);
+}
+
+$input = json_decode((string)file_get_contents('php://input'), true);
+if (!is_array($input)) respond(['success' => false, 'error' => 'Reservation details are missing.'], 400);
+
+$name = trim((string)($input['name'] ?? ''));
+$email = trim((string)($input['email'] ?? ''));
+$phone = preg_replace('/\D+/', '', (string)($input['phone'] ?? ''));
+$notes = trim((string)($input['notes'] ?? ''));
+$date = (string)($input['date'] ?? '');
+$start = (string)($input['start'] ?? '');
+$tableId = filter_var($input['tableId'] ?? null, FILTER_VALIDATE_INT);
+$guests = filter_var($input['guests'] ?? null, FILTER_VALIDATE_INT);
+$paymentOption = (string)($input['payment'] ?? '');
+$items = $input['items'] ?? [];
+$validStarts = ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
+$bookingTimezone = new DateTimeZone('Asia/Manila');
+$parsedDate = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $bookingTimezone);
+$dateErrors = DateTimeImmutable::getLastErrors();
+$today = new DateTimeImmutable('today', $bookingTimezone);
+$tomorrow = $today->modify('+1 day');
+$lastBookableDate = $today->modify('+1 month');
+
+if ($name === '' || strlen($name) > 255 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255
+    || strlen($phone) < 7 || strlen($phone) > 11 || strlen($notes) > 65535
+    || !$parsedDate || ($dateErrors && ($dateErrors['warning_count'] || $dateErrors['error_count']))
+    || $parsedDate->format('Y-m-d') !== $date || $parsedDate < $tomorrow || $parsedDate > $lastBookableDate
+    || $parsedDate->format('N') === '1'
+    || !in_array($start, $validStarts, true) || $tableId === false || $tableId < 1
+    || $guests === false || $guests < 1 || $guests > 20
+    || !in_array($paymentOption, ['full', 'down'], true) || !is_array($items)) {
+    respond(['success' => false, 'error' => 'Check the reservation details and try again.'], 400);
+}
+
+$endTime = DateTimeImmutable::createFromFormat('!H:i', $start)->modify('+2 hours')->format('H:i:s');
+
+try {
+    $conn = getDB();
+    $conn->begin_transaction();
+
+    // Locking the table row serializes reservations for this table while we check overlaps.
+    $tableStmt = $conn->prepare("SELECT t.table_id, t.table_code, tt.table_type_name, tt.max_capacity, tt.reservation_fee FROM `tables` t JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE t.table_id = ? AND t.is_archived = 0 FOR UPDATE");
+    $tableStmt->bind_param('i', $tableId);
+    $tableStmt->execute();
+    $table = $tableStmt->get_result()->fetch_assoc();
+    if (!$table || $guests > (int)$table['max_capacity']) {
+        $conn->rollback();
+        $conn->close();
+        respond(['success' => false, 'error' => 'That table is unavailable for the selected guest count. Choose another table.'], 409);
+    }
+
+    $overlapStmt = $conn->prepare("SELECT reservation_id FROM reservations WHERE table_id = ? AND reservation_date = ? AND status NOT IN ('cancelled', 'no-show') AND start_time < ? AND end_time > ? LIMIT 1");
+    $overlapStmt->bind_param('isss', $tableId, $date, $endTime, $start);
+    $overlapStmt->execute();
+    if ($overlapStmt->get_result()->num_rows > 0) {
+        $conn->rollback();
+        $conn->close();
+        respond(['success' => false, 'error' => 'That table was just reserved for this time. Please choose another table or time.'], 409);
+    }
+
+    if (($_SESSION['role'] ?? '') === 'customer' && (int)($_SESSION['user_id'] ?? 0) > 0) {
+        $customerId = (int)$_SESSION['user_id'];
+        $customerStmt = $conn->prepare('SELECT cust_id FROM customers WHERE cust_id = ? LIMIT 1');
+        $customerStmt->bind_param('i', $customerId);
+        $customerStmt->execute();
+        if (!$customerStmt->get_result()->fetch_assoc()) {
+            throw new RuntimeException('Customer account could not be found.');
+        }
+        $updateCustomer = $conn->prepare('UPDATE customers SET fullname = ?, email = ?, phone_num = ? WHERE cust_id = ?');
+        $updateCustomer->bind_param('sssi', $name, $email, $phone, $customerId);
+        $updateCustomer->execute();
+    } else {
+        $customerStmt = $conn->prepare('SELECT cust_id FROM customers WHERE email = ? ORDER BY cust_id LIMIT 1');
+        $customerStmt->bind_param('s', $email);
+        $customerStmt->execute();
+        $customer = $customerStmt->get_result()->fetch_assoc();
+        if ($customer) {
+            $customerId = (int)$customer['cust_id'];
+            $updateCustomer = $conn->prepare('UPDATE customers SET fullname = ?, phone_num = ? WHERE cust_id = ?');
+            $updateCustomer->bind_param('ssi', $name, $phone, $customerId);
+            $updateCustomer->execute();
+        } else {
+            $insertCustomer = $conn->prepare('INSERT INTO customers (fullname, email, phone_num) VALUES (?, ?, ?)');
+            $insertCustomer->bind_param('sss', $name, $email, $phone);
+            $insertCustomer->execute();
+            $customerId = (int)$conn->insert_id;
+        }
+    }
+
+    $reservationStmt = $conn->prepare("INSERT INTO reservations (cust_id, table_id, reservation_date, start_time, end_time, notes, set_guests_num, status, created_datetime) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', NOW())");
+    $reservationStmt->bind_param('iissssi', $customerId, $tableId, $date, $start, $endTime, $notes, $guests);
+    $reservationStmt->execute();
+    $reservationId = (int)$conn->insert_id;
+
+    $baseFeeCents = (int)round((float)$table['reservation_fee'] * 100);
+    $chargedCents = $paymentOption === 'down' ? (int)round($baseFeeCents * 0.30) : $baseFeeCents;
+    $chargedAmount = number_format($chargedCents / 100, 2, '.', '');
+    $paymentStmt = $conn->prepare("INSERT INTO reservations_payment (reservation_id, charged_fee, paid_amount, pay_method, pay_datetime) VALUES (?, ?, ?, 'cashless', NOW())");
+    $paymentStmt->bind_param('iss', $reservationId, $chargedAmount, $chargedAmount);
+    $paymentStmt->execute();
+
+    $orderStmt = $conn->prepare("INSERT INTO orders (reservation_id, status, order_datetime, is_preorder) VALUES (?, 'pending', NOW(), TRUE)");
+    $orderStmt->bind_param('i', $reservationId);
+    $orderStmt->execute();
+    $orderId = (int)$conn->insert_id;
+
+    $totalCents = 0;
+    $requestedItems = [];
+    foreach ($items as $item) {
+        if (!is_array($item)) throw new RuntimeException('An order item is invalid.');
+        $itemId = filter_var($item['id'] ?? null, FILTER_VALIDATE_INT);
+        $quantity = filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT);
+        if ($itemId === false || $itemId < 1 || $quantity === false || $quantity < 1 || $quantity > 99) {
+            throw new RuntimeException('An order item is invalid.');
+        }
+        $requestedItems[$itemId] = ($requestedItems[$itemId] ?? 0) + $quantity;
+        if ($requestedItems[$itemId] > 99) throw new RuntimeException('An order item quantity is too large.');
+    }
+
+    $itemStmt = $conn->prepare('SELECT price, is_available FROM menu_items WHERE menu_item_id = ? AND is_archived = 0 LIMIT 1');
+    $insertItem = $conn->prepare('INSERT INTO order_items (order_id, menu_item_id, quantity, price) VALUES (?, ?, ?, ?)');
+    foreach ($requestedItems as $itemId => $quantity) {
+        $itemStmt->bind_param('i', $itemId);
+        $itemStmt->execute();
+        $menuItem = $itemStmt->get_result()->fetch_assoc();
+        if (!$menuItem || !(bool)$menuItem['is_available']) {
+            throw new RuntimeException('A selected preorder item is no longer available. Please update your preorder.');
+        }
+        $priceCents = (int)round((float)$menuItem['price'] * 100);
+        if ($priceCents < 1) throw new RuntimeException('A selected preorder item has an invalid price.');
+        $price = number_format($priceCents / 100, 2, '.', '');
+        $insertItem->bind_param('iiis', $orderId, $itemId, $quantity, $price);
+        $insertItem->execute();
+        $totalCents += $priceCents * $quantity;
+    }
+
+    $orderTotal = number_format($totalCents / 100, 2, '.', '');
+    $orderPayment = $conn->prepare("INSERT INTO order_payment (order_id, total_amount, paid_amount, pay_method, pay_datetime) VALUES (?, ?, 0.00, 'cashless', NOW())");
+    $orderPayment->bind_param('is', $orderId, $orderTotal);
+    $orderPayment->execute();
+
+    $conn->commit();
+    $conn->close();
+    respond([
+        'success' => true,
+        'reservationId' => $reservationId,
+        'orderId' => $orderId,
+        'reference' => sprintf('VR-%02d-%s-%d', $tableId, $parsedDate->format('md'), $reservationId),
+        'tableCode' => (string)$table['table_code'],
+        'tableType' => (string)$table['table_type_name'],
+        'fee' => (float)$table['reservation_fee'],
+        'chargedFee' => $chargedCents / 100,
+        'preorderTotal' => $totalCents / 100,
+    ]);
+} catch (Throwable $exception) {
+    if (isset($conn) && $conn instanceof mysqli) {
+        if ($conn->thread_id) $conn->rollback();
+        $conn->close();
+    }
+    $message = $exception instanceof RuntimeException ? $exception->getMessage() : 'The reservation could not be saved. Please try again.';
+    respond(['success' => false, 'error' => $message], 500);
+}

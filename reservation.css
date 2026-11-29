@@ -84,6 +84,10 @@
 .payment-choice{min-height:78px;padding:15px;border-radius:10px}
 .payment-choice strong{font-size:13px}
 .payment-choice small{font-size:11px}
+.payment-choice.is-disabled{border-color:#dedede;background:#eeeeee;color:#969696;cursor:not-allowed;filter:grayscale(1);opacity:.62}
+.payment-choice.is-disabled strong,.payment-choice.is-disabled small{color:#8b8b8b}
+.payment-choice.is-disabled input{cursor:not-allowed}
+.payment-choice.is-disabled:has(input:checked){border-color:#dedede;background:#eeeeee}
 .payment-calculation{gap:9px;margin-top:20px;padding-top:15px}
 .payment-calculation div{font-size:12px}
 .service-message{margin:16px 0;padding:15px 18px;font-size:13px}

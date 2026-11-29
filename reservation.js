@@ -4,7 +4,7 @@
   const panel = $('#step-panel');
   const state = {
     step: 1, date: '', guests: 0, start: '', tableId: 0, table: null,
-    items: new Map(), name: '', email: '', phone: '', notes: '', payment: 'cashless', policyAccepted: false,
+    items: new Map(), name: '', email: '', phone: '', notes: '', payment: 'full', policyAccepted: false,
     categoryId: 0, menuQuery: '', availabilityFilter: 'all', priceFilter: 'all', menuSort: 'menu',
   };
   let menuItems = [];
@@ -24,7 +24,7 @@
       state.table=null;
       state.items=new Map((previousReservation.items||[]).filter(item=>item.id).map(item=>[Number(item.id),Number(item.quantity)||0]));
       state.name=previousReservation.name||'';state.email=previousReservation.email||'';
-      state.payment=previousReservation.payment||'cashless';
+      state.payment=previousReservation.payment==='down'?'down':'full';
       if(state.date)shownMonth=new Date(`${state.date}T12:00:00`);
     }
   }
@@ -111,7 +111,7 @@
     $('#summary-items').textContent = lines.length ? `${lines.length} item type${lines.length===1?'':'s'}` : '—';
     $('#summary-preorder-total').textContent = lines.length ? money(subtotal()) : '—';
     $('#summary-fee').textContent = state.table ? money(state.table.fee) : '—';
-    $('#summary-payment').textContent = state.payment === 'cash' ? 'Onsite' : 'Online';
+    $('#summary-payment').textContent = state.payment === 'down' ? 'Down payment' : 'Full payment';
     const standard = state.table && state.table.type.toLowerCase() === 'standard';
     if (state.step === 5 && standard) {
       $('#summary-note').textContent = `Standard tables have a ₱1,000 minimum food bill. Current preorder difference: ${money(Math.max(0,1000-subtotal()))}. It is part of the food bill, not a reservation fee.`;
@@ -296,8 +296,8 @@
     const isStandard=state.table?.type.toLowerCase()==='standard';
     const fee=state.table?.fee||0;
     const minDifference=isStandard?Math.max(0,1000-subtotal()):0;
-    return `${stepHeader('Reservation fee','Choose how you plan to pay the reservation fee. No payment is collected by this page.')}
-      <div class="payment-grid"><label class="payment-choice"><input type="radio" name="payment" value="cashless" ${state.payment==='cashless'?'checked':''}><span><strong>Online payment</strong><small>GCash or online banking. This page records the method; it does not process a charge.</small></span></label><label class="payment-choice"><input type="radio" name="payment" value="cash" ${state.payment==='cash'?'checked':''}><span><strong>Onsite payment</strong><small>Pay at the restaurant by cash or card.</small></span></label></div>
+    return `${stepHeader('Reservation fee','Choose the billing option for your reservation fee.')}
+      <div class="payment-grid"><label class="payment-choice ${isStandard?'is-disabled':''}"><input type="radio" name="payment" value="full" ${state.payment==='full'?'checked':''} ${isStandard?'disabled':''}><span><strong>Full payment</strong><small>The entire reservation fee will be deducted</small></span></label><label class="payment-choice ${isStandard?'is-disabled':''}"><input type="radio" name="payment" value="down" ${state.payment==='down'?'checked':''} ${isStandard?'disabled':''}><span><strong>Down payment</strong><small>Thirty percent (30%) of the reservation fee will be deducted</small></span></label></div>
       <div class="payment-calculation"><div><span>Reservation fee</span><b>${money(fee)}</b></div>${isStandard?`<div><span>Standard minimum bill difference</span><b>${money(minDifference)}</b></div>`:`<div><span>Food credit from fee</span><b>${money(fee)}</b></div>`}<div><span>Preorder total</span><b>${money(subtotal())}</b></div></div>
       <div class="soft-note">${isStandard?'Standard table has no reservation fee and a ₱1,000 minimum food bill. Any difference is added to the bill.':`The ${safe(state.table?.type||'table')} fee is credited to your food bill. Unused amounts are not refunded.`} Cancellation at least 24 hours ahead may qualify for a refund.</div><div class="action-row"><button type="button" class="step-action" data-back>Back</button><span></span></div>`;
   }
@@ -323,7 +323,7 @@
     panel.innerHTML=`<div class="confirmation-page">
       <section class="confirmation-banner"><span>${editMode?'RESERVATION UPDATED.':'TABLE CONFIRMED.'}</span><h2>${editMode?'Your reservation has been updated.':thankYou}</h2><p>Keep this reference for proof of reservation.</p></section>
       <section class="confirmation-receipt" aria-label="Reservation details">
-        <div class="confirmation-receipt-head"><div><span>Reservation Reference Code:</span><strong>${safe(reference)}</strong></div><div class="confirmation-paid"><span>Paid Today:</span><strong>${money(reservation.fee)}</strong></div></div>
+        <div class="confirmation-receipt-head"><div><span>Reservation Reference Code:</span><strong>${safe(reference)}</strong></div><div class="confirmation-paid"><span>Paid Today:</span><strong>${money(reservation.chargedFee)}</strong></div></div>
         <div class="confirmation-details">
           <div><span>Date</span><strong>${safe(prettyDate(reservation.date))}</strong></div>
           <div><span>Time</span><strong>${safe(timeLabel(reservation.start))} – ${safe(timeLabel(reservation.end))}</strong></div>
@@ -355,6 +355,7 @@
         tableId:state.table?.id||0,
         name:guestName,
         email:state.email,
+        feeLabel:money(reservation.chargedFee),
         preorderText:itemsForSave,
         dateLabel:prettyDate(reservation.date),
         timeLabel:`${timeLabel(reservation.start)} – ${timeLabel(reservation.end)}`,
@@ -441,7 +442,7 @@
   }
   function resetReservation() {
     state.step=1;state.date='';state.guests=0;state.start='';state.tableId=0;state.table=null;
-    state.items.clear();state.name='';state.email='';state.phone='';state.notes='';state.payment='cashless';state.policyAccepted=false;
+    state.items.clear();state.name='';state.email='';state.phone='';state.notes='';state.payment='full';state.policyAccepted=false;
     shownMonth=startOfMonth(minBookingDate());
     $('.reservation-grid').classList.remove('is-confirmation');
     $('.summary-panel').hidden=false;
@@ -506,22 +507,36 @@
       setStep(Math.min(5,state.step+1));
     });
   }
-  function submitReservation() {
+  async function submitReservation() {
     if($('#reserve-button').disabled)return;
-    const tableDigits=String(state.table.code).match(/\d+/)?.[0] || String(state.table.id);
-    const tableLabel=state.table.type.toLowerCase()==='vip'
-      ? `VIP Function Room ${tableDigits}`
-      : `${state.table.type} Table ${state.table.code}`;
-    const bookingDateCode=`${state.date.slice(5,7)}${state.date.slice(8,10)}`;
-    const sequence=Number(sessionStorage.getItem('bellaReservationSequence')||0)+1;
-    if(!editMode)sessionStorage.setItem('bellaReservationSequence',String(sequence));
-    const reservation={
-      reference:editMode&&previousReservation?.reference?previousReservation.reference:`VR-${String(state.table.id).padStart(2,'0')}-${bookingDateCode}-${sequence}`,
-      date:state.date,start:state.start,end:endTime(state.start),guests:state.guests,name:state.name,
-      tableId:state.table.id,table:state.table.code,tableType:state.table.type,tableLabel,fee:state.table.fee,payment:state.payment,
-      items:pickedItems().map(row=>({id:row.item.id,name:row.item.name,quantity:row.quantity})),
+    const button=$('#reserve-button');
+    button.disabled=true;button.textContent='Saving reservation...';
+    showMessage('',false);
+    const payload={
+      date:state.date,start:state.start,guests:state.guests,tableId:state.table.id,
+      name:state.name,email:state.email,phone:state.phone,notes:state.notes,payment:state.payment,
+      items:pickedItems().map(row=>({id:row.item.id,quantity:row.quantity})),
     };
-    renderConfirmation(reservation);
+    try {
+      const response=await fetch('customer/save-reservation.php',{
+        method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload),
+      });
+      const result=await response.json();
+      if(!response.ok||!result.success)throw new Error(result.error||'The reservation could not be saved. Please try again.');
+      const tableDigits=String(result.tableCode).match(/\d+/)?.[0]||String(state.table.id);
+      const reservation={
+        reservationId:result.reservationId,orderId:result.orderId,reference:result.reference,
+        date:state.date,start:state.start,end:endTime(state.start),guests:state.guests,name:state.name,
+        email:state.email,phone:state.phone,notes:state.notes,tableId:state.table.id,table:result.tableCode,
+        tableType:result.tableType,tableLabel:result.tableType.toLowerCase()==='vip'?`VIP Function Room ${tableDigits}`:`${result.tableType} Table ${result.tableCode}`,
+        fee:result.fee,chargedFee:result.chargedFee,payment:state.payment,preorderTotal:result.preorderTotal,
+        items:pickedItems().map(row=>({id:row.item.id,name:row.item.name,quantity:row.quantity})),
+      };
+      renderConfirmation(reservation);
+    } catch(error) {
+      showMessage(error.message||'The reservation could not be saved. Please try again.');
+      button.disabled=false;button.textContent='Reserve';
+    }
   }
   $('#policy-check').addEventListener('change',event=>{state.policyAccepted=event.target.checked;updateSummary();});
   $('#policy-link').addEventListener('click',()=>$('#policy-dialog').showModal());
