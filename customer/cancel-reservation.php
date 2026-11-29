@@ -1,0 +1,102 @@
+<?php
+require_once __DIR__ . '/../includes/auth.php';
+
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store, max-age=0');
+
+function respond(array $payload, int $status = 200): never
+{
+    http_response_code($status);
+    echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
+    exit;
+}
+
+if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
+    respond(['success' => false, 'error' => 'Use POST to cancel a reservation.'], 405);
+}
+if (($_SESSION['role'] ?? '') !== 'customer' || (int)($_SESSION['user_id'] ?? 0) < 1) {
+    respond(['success' => false, 'error' => 'Sign in to cancel a reservation.'], 401);
+}
+if (!verifyCsrfToken((string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
+    respond(['success' => false, 'error' => 'This request has expired. Reload your reservations and try again.'], 403);
+}
+
+$input = json_decode((string)file_get_contents('php://input'), true);
+$reservationId = is_array($input) ? filter_var($input['reservationId'] ?? null, FILTER_VALIDATE_INT) : false;
+if ($reservationId === false || $reservationId < 1) {
+    respond(['success' => false, 'error' => 'Choose a valid reservation to cancel.'], 400);
+}
+
+$customerId = (int)$_SESSION['user_id'];
+$timezone = new DateTimeZone('Asia/Manila');
+$now = new DateTimeImmutable('now', $timezone);
+$nowString = $now->format('Y-m-d H:i:s');
+
+try {
+    $conn = getDB();
+    $conn->begin_transaction();
+
+    $reservationStmt = $conn->prepare('SELECT reservation_date, start_time, status FROM reservations WHERE reservation_id = ? AND cust_id = ? FOR UPDATE');
+    $reservationStmt->bind_param('ii', $reservationId, $customerId);
+    $reservationStmt->execute();
+    $reservation = $reservationStmt->get_result()->fetch_assoc();
+    if (!$reservation) {
+        $conn->rollback();
+        $conn->close();
+        respond(['success' => false, 'error' => 'This reservation could not be found.'], 404);
+    }
+
+    if (strtolower((string)$reservation['status']) !== 'confirmed') {
+        $conn->rollback();
+        $conn->close();
+        respond(['success' => false, 'error' => 'Only confirmed reservations can be cancelled.'], 409);
+    }
+
+    $reservationStart = DateTimeImmutable::createFromFormat(
+        '!Y-m-d H:i:s',
+        (string)$reservation['reservation_date'] . ' ' . (string)$reservation['start_time'],
+        $timezone
+    );
+    if (!$reservationStart || ($reservationStart->getTimestamp() - $now->getTimestamp()) <= 86400) {
+        $conn->rollback();
+        $conn->close();
+        respond(['success' => false, 'error' => 'Reservations can only be cancelled more than 24 hours before their start time.'], 409);
+    }
+
+    $paymentStmt = $conn->prepare('SELECT paid_amount FROM reservations_payment WHERE reservation_id = ? FOR UPDATE');
+    $paymentStmt->bind_param('i', $reservationId);
+    $paymentStmt->execute();
+    $payment = $paymentStmt->get_result()->fetch_assoc();
+
+    if ($payment) {
+        $refundAmount = (string)$payment['paid_amount'];
+        $refundStmt = $conn->prepare('INSERT INTO reservations_refund (reservation_id, refund_datetime, refund_amount) VALUES (?, ?, ?)');
+        $refundStmt->bind_param('iss', $reservationId, $nowString, $refundAmount);
+        $refundStmt->execute();
+    }
+
+    $cancelStmt = $conn->prepare("UPDATE reservations SET status = 'cancelled', cancelled_datetime = ?, updated_datetime = ? WHERE reservation_id = ? AND cust_id = ? AND status = 'confirmed'");
+    $cancelStmt->bind_param('ssii', $nowString, $nowString, $reservationId, $customerId);
+    $cancelStmt->execute();
+    if ($cancelStmt->affected_rows !== 1) {
+        $conn->rollback();
+        $conn->close();
+        respond(['success' => false, 'error' => 'This reservation could not be cancelled. Reload and try again.'], 409);
+    }
+    if ($payment) {
+        $clearPaymentStmt = $conn->prepare('UPDATE reservations_payment SET charged_fee = 0.00, paid_amount = 0.00 WHERE reservation_id = ?');
+        $clearPaymentStmt->bind_param('i', $reservationId);
+        $clearPaymentStmt->execute();
+    }
+
+    $conn->commit();
+    $conn->close();
+    respond(['success' => true]);
+} catch (Throwable $exception) {
+    if (isset($conn) && $conn instanceof mysqli) {
+        try { $conn->rollback(); } catch (Throwable $ignored) {}
+        $conn->close();
+    }
+    error_log('Customer reservation cancellation failed: ' . $exception->getMessage());
+    respond(['success' => false, 'error' => 'The reservation could not be cancelled. Please try again.'], 500);
+}
