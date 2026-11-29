@@ -119,7 +119,7 @@ if (empty($_SESSION['inquiry_csrf'])) {
         <div class="policies">
           <h3>House Policies</h3>
           <div class="policy"><strong>Reservation &amp; Grace Period:</strong> Reserved tables are held for a 15-minute grace period before being released to walk-in guests.</div>
-          <div class="policy"><strong>Cancellation Policy:</strong> Cancel at least 24 hours ahead to qualify for a refund. Family and VIP fees are non-refundable for same-day cancellations.</div>
+          <div class="policy"><strong>Cancellation Policy:</strong> Reservations may be cancelled at any time. Cancellations less than 24 hours before the reservation start time are not eligible for a refund.</div>
           <div class="policy"><strong>Outside Food Policy:</strong> Outside food and drinks are not allowed in the dining area.</div>
           <div class="policy"><strong>Billing &amp; Payment:</strong> Pay online or at the restaurant by cash or card.</div>
         </div>

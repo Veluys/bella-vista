@@ -1343,7 +1343,7 @@
       : 'Confirm that you want to cancel this reservation.';
     document.getElementById('reservation-cancel-note').textContent = rejecting
       ? 'The reservation status will change to Rejected.'
-      : 'The reservation status will change to Cancelled.';
+      : 'You can cancel at any time. No refund is issued when the reservation starts in less than 24 hours.';
     document.getElementById('reservation-cancel-summary-title').textContent = `User ${reservation.userId || '—'} · Table ${reservation.table || '—'}`;
     document.getElementById('reservation-cancel-summary-details').textContent = `${reservation.date || '—'} · ${reservation.schedule || '—'} · ${reservation.guests || '—'} guests`;
     document.getElementById('keep-reservation').textContent = rejecting ? 'Keep request' : 'Keep reservation';

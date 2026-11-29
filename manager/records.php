@@ -590,8 +590,46 @@ try {
             $rejectEdit('Confirmed reservations can only be cancelled. Ongoing reservations keep their status until the scheduled end time.', 400);
         }
         if ($currentStatus === 'confirmed' && $requestedStatus === 'cancelled') {
-            $cancelStmt = $conn->prepare("UPDATE reservations SET status = 'cancelled', cancelled_datetime = NOW(), edit_frequency = edit_frequency + 1, updated_datetime = NOW() WHERE reservation_id = ? AND edit_frequency < 3 AND status = 'confirmed'");
-            $cancelStmt->bind_param('i', $reservationId);
+            $bookingTimezone = new DateTimeZone('Asia/Manila');
+            $cancelledAt = new DateTimeImmutable('now', $bookingTimezone);
+            $cancelledAtString = $cancelledAt->format('Y-m-d H:i:s');
+            $reservationStart = DateTimeImmutable::createFromFormat(
+                '!Y-m-d H:i:s',
+                (string)$currentReservation['reservation_date'] . ' ' . (string)$currentReservation['start_time'],
+                $bookingTimezone
+            );
+            $refundEligible = $reservationStart !== false
+                && ($reservationStart->getTimestamp() - $cancelledAt->getTimestamp()) >= 86400;
+
+            if ($refundEligible) {
+                $paymentsStmt = $conn->prepare('SELECT payment_id, paid_amount FROM reservations_payment WHERE reservation_id = ? FOR UPDATE');
+                $paymentsStmt->bind_param('i', $reservationId);
+                $paymentsStmt->execute();
+                $paymentsResult = $paymentsStmt->get_result();
+                $paidCents = 0;
+                while ($paymentRow = $paymentsResult->fetch_assoc()) {
+                    $paidCents += (int)round((float)$paymentRow['paid_amount'] * 100);
+                }
+
+                $refundsStmt = $conn->prepare('SELECT refund_id, refund_amount FROM reservations_refund WHERE reservation_id = ? FOR UPDATE');
+                $refundsStmt->bind_param('i', $reservationId);
+                $refundsStmt->execute();
+                $refundsResult = $refundsStmt->get_result();
+                while ($refundRow = $refundsResult->fetch_assoc()) {
+                    $paidCents -= (int)round((float)$refundRow['refund_amount'] * 100);
+                }
+                $paidCents = max(0, $paidCents);
+
+                if ($paidCents > 0) {
+                    $refundAmount = number_format($paidCents / 100, 2, '.', '');
+                    $refundStmt = $conn->prepare('INSERT INTO reservations_refund (reservation_id, refund_datetime, refund_amount) VALUES (?, ?, ?)');
+                    $refundStmt->bind_param('iss', $reservationId, $cancelledAtString, $refundAmount);
+                    $refundStmt->execute();
+                }
+            }
+
+            $cancelStmt = $conn->prepare("UPDATE reservations SET status = 'cancelled', cancelled_datetime = ?, edit_frequency = edit_frequency + 1, updated_datetime = ? WHERE reservation_id = ? AND edit_frequency < 3 AND status = 'confirmed'");
+            $cancelStmt->bind_param('ssi', $cancelledAtString, $cancelledAtString, $reservationId);
             $cancelStmt->execute();
             if ($cancelStmt->affected_rows !== 1) $rejectEdit('This reservation could not be cancelled. Reload and try again.');
             $conn->commit();

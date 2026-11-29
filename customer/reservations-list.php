@@ -35,12 +35,7 @@ try {
     $tomorrow = $now->setTime(0, 0)->modify('+1 day')->format('Y-m-d');
     while ($row = $reservationResult->fetch_assoc()) {
         $id = (int)$row['reservation_id'];
-        $reservationStart = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string)$row['reservation_date'] . ' ' . (string)$row['start_time'], $bookingTimezone);
-        if (!$reservationStart) {
-            $reservationStart = new DateTimeImmutable('now', $bookingTimezone);
-        }
-        $canCancel = strtolower((string)$row['status']) === 'confirmed'
-            && ($reservationStart->getTimestamp() - $now->getTimestamp()) > 86400;
+        $canCancel = strtolower((string)$row['status']) === 'confirmed';
         $canEdit = strtolower((string)$row['status']) === 'confirmed'
             && (string)$row['reservation_date'] !== $tomorrow;
         $reservations[$id] = [

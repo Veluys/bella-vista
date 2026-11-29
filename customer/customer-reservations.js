@@ -110,7 +110,7 @@ list?.addEventListener('click', async event => {
   const button = event.target.closest('[data-cancel-reservation]');
   if (!button) return;
   const reservationId = Number(button.dataset.cancelReservation);
-  if (!reservationId || !window.confirm('Cancel this reservation? Any payment on record will be marked as refunded.')) return;
+  if (!reservationId || !window.confirm('Cancel this reservation? Cancellations less than 24 hours before the start time are not eligible for a refund.')) return;
 
   button.disabled = true;
   const feedback = list.querySelector(`[data-reservation-feedback="${reservationId}"]`);

@@ -216,9 +216,7 @@ $reservationNow = new DateTimeImmutable('now', $reservationTimezone);
           <?php foreach ($reservations as $reservation):
               $reference = sprintf('VR-%02d-%s-%d', (int)$reservation['table_id'], date('md', strtotime((string)$reservation['reservation_date'])), (int)$reservation['reservation_id']);
               $status = ucwords(str_replace('-', ' ', (string)$reservation['status']));
-              $reservationStart = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string)$reservation['reservation_date'] . ' ' . (string)$reservation['start_time'], $reservationTimezone);
-              $canCancel = strtolower((string)$reservation['status']) === 'confirmed' && $reservationStart !== false
-                  && ($reservationStart->getTimestamp() - $reservationNow->getTimestamp()) > 86400;
+              $canCancel = strtolower((string)$reservation['status']) === 'confirmed';
               $tomorrowDate = $reservationNow->setTime(0, 0)->modify('+1 day')->format('Y-m-d');
               $canEdit = strtolower((string)$reservation['status']) === 'confirmed' && (string)$reservation['reservation_date'] !== $tomorrowDate;
               $paid = (float)($reservation['paid_amount'] ?? 0);

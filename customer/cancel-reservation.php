@@ -57,11 +57,8 @@ try {
         (string)$reservation['reservation_date'] . ' ' . (string)$reservation['start_time'],
         $timezone
     );
-    if (!$reservationStart || ($reservationStart->getTimestamp() - $now->getTimestamp()) <= 86400) {
-        $conn->rollback();
-        $conn->close();
-        respond(['success' => false, 'error' => 'Reservations can only be cancelled more than 24 hours before their start time.'], 409);
-    }
+    $refundEligible = $reservationStart !== false
+        && ($reservationStart->getTimestamp() - $now->getTimestamp()) >= 86400;
 
     $paymentStmt = $conn->prepare('SELECT payment_id, paid_amount FROM reservations_payment WHERE reservation_id = ? FOR UPDATE');
     $paymentStmt->bind_param('i', $reservationId);
@@ -82,7 +79,7 @@ try {
     }
     $paidCents = max(0, $paidCents);
 
-    if ($payment) {
+    if ($payment && $refundEligible && $paidCents > 0) {
         $refundAmount = number_format($paidCents / 100, 2, '.', '');
         $refundStmt = $conn->prepare('INSERT INTO reservations_refund (reservation_id, refund_datetime, refund_amount) VALUES (?, ?, ?)');
         $refundStmt->bind_param('iss', $reservationId, $nowString, $refundAmount);
