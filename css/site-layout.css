@@ -67,6 +67,21 @@ body.customer-site::before {
   content: '';
   pointer-events: none;
 }
+html:has(body.signin-site),
+html:has(body.signup-site),
+html:has(body.reset-password-page),
+body.signin-site,
+body.signup-site,
+body.reset-password-page {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+html:has(body.signin-site)::-webkit-scrollbar,
+html:has(body.signup-site)::-webkit-scrollbar,
+html:has(body.reset-password-page)::-webkit-scrollbar,
+body.signin-site::-webkit-scrollbar,
+body.signup-site::-webkit-scrollbar,
+body.reset-password-page::-webkit-scrollbar { display: none; }
 body.public-site .site-page,
 body.public-site .landing,
 body.customer-site .site-page,
@@ -83,14 +98,47 @@ body.manager-page::before {
   pointer-events: none;
 }
 
-/* Keep repeated headers and auth panels in the same place. */
-body.reservations-page { background-attachment: fixed; background-position: center top; }
-.auth-page .hero-copy { top: 48%; }
+/* Keep the geometric restaurant backdrop fixed on reservation steps. */
+body.reservations-page { position: relative; isolation: isolate; background: #17100e; }
+body.reservations-page::before {
+  position: fixed;
+  z-index: -1;
+  inset: 0;
+  background-image: radial-gradient(ellipse at 50% 25%,rgba(111,61,45,.2),transparent 58%), repeating-linear-gradient(45deg,transparent 0 170px,rgba(92,50,38,.11) 171px 270px,transparent 271px 420px), linear-gradient(115deg,#241815,#100c0b 72%);
+  content: '';
+  pointer-events: none;
+}
+.auth-page .hero-copy {
+  top: 48%;
+  left: clamp(28px, 4vw, 60px);
+  width: 52vw;
+  transform: translateY(-45%);
+}
+.auth-page .wordmark-script { font-size: clamp(64px, 8vw, 150px); }
+.auth-page .wordmark-main { font-size: clamp(100px, 12vw, 220px); }
+.auth-page .tagline { margin: 15px 0 0 8px; color: #f3dfbd; font-size: clamp(12px, 1.2vw, 16px); letter-spacing: .13em; }
 .auth-page .auth-panel,
 .auth-page .signup-panel {
-  top: 51%;
-  right: clamp(24px, 3vw, 50px);
-  width: min(44vw, 590px);
+  top: calc(50% + 26px);
+  right: clamp(28px, 4vw, 60px);
+  width: min(620px, 40vw);
+  max-height: calc(100svh - 125px);
+  padding: 40px 48px 34px;
+  overflow-y: auto;
+  transform: translateY(-50%);
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.auth-page .auth-panel::-webkit-scrollbar,
+.auth-page .signup-panel::-webkit-scrollbar { display: none; }
+
+@media (max-width: 1100px) and (min-width: 851px) {
+  .auth-page .auth-panel,
+  .auth-page .signup-panel {
+    right: clamp(28px, 4vw, 60px);
+    width: min(560px, 48vw);
+    padding: 32px 36px 28px;
+  }
 }
 
 .res-header,
@@ -162,13 +210,38 @@ body.reservations-page { background-attachment: fixed; background-position: cent
 .manager-section .manager-page-title + .section-subtitle { margin: 8px 0 22px; }
 body.menu-table-active .manager-section.menu-section { padding-top: var(--bvd-manager-section-top); }
 
-/* The taller sign-up form sits slightly lower than the sign-in panel. */
-.auth-page .signup-panel { top: 54%; }
-
 @media (max-width: 850px) {
-  .auth-page .hero-copy { top: 30%; }
+  .auth-page .hero-copy { top: 30%; left: 7vw; width: 86%; transform: none; }
+  .auth-page .wordmark-script { font-size: clamp(56px, 10vw, 82px); }
+  .auth-page .wordmark-main { font-size: clamp(82px, 14vw, 118px); }
   .auth-page .auth-panel,
-  .auth-page .signup-panel { top: auto; right: auto; bottom: 28px; }
+  .auth-page .signup-panel {
+    top: auto;
+    right: auto;
+    bottom: 22px;
+    left: 50%;
+    width: min(92vw, 560px);
+    max-height: calc(100svh - 125px);
+    padding: 26px 30px 22px;
+    transform: translateX(-50%);
+  }
+}
+
+@media (max-width: 520px) {
+  .auth-page .hero-copy { top: 30%; left: 7vw; width: 86%; transform: none; }
+  .auth-page .wordmark-script { font-size: 53px; }
+  .auth-page .wordmark-main { font-size: clamp(76px, 19vw, 100px); }
+  .auth-page .tagline { font-size: 10px; }
+}
+
+@media (max-width: 520px) {
+  .auth-page .auth-panel,
+  .auth-page .signup-panel {
+    bottom: 14px;
+    width: calc(100vw - 28px);
+    max-height: calc(100svh - 112px);
+    padding: 21px 22px 18px;
+  }
 }
 
 @media (max-width: 600px) {

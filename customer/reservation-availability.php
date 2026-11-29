@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/config.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -11,14 +11,9 @@ function respond(array $payload, int $status = 200): never
     exit;
 }
 
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
-    respond(['success' => false, 'error' => 'Use POST to check availability.'], 405);
-}
-$input = json_decode((string)file_get_contents('php://input'), true);
-if (!is_array($input)) respond(['success' => false, 'error' => 'Reservation details are missing.'], 400);
-$date = (string)($input['date'] ?? '');
-$start = (string)($input['start'] ?? '');
-$guests = filter_var($input['guests'] ?? null, FILTER_VALIDATE_INT);
+$date = (string)($_GET['date'] ?? '');
+$start = (string)($_GET['start'] ?? '');
+$guests = filter_var($_GET['guests'] ?? null, FILTER_VALIDATE_INT);
 $validStarts = ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
 $parsedDate = DateTimeImmutable::createFromFormat('!Y-m-d', $date);
 $dateErrors = DateTimeImmutable::getLastErrors();
@@ -65,32 +60,8 @@ try {
             'code' => (string)$row['table_code'],
         ];
     }
-    $accountBooking = ($_SESSION['role'] ?? '') === 'customer' && (int)($_SESSION['user_id'] ?? 0) > 0;
-    $accountContact = null;
-    if ($accountBooking) {
-        $customerId = (int)$_SESSION['user_id'];
-        $customerStmt = $conn->prepare('SELECT fullname, email, phone_num FROM customers WHERE cust_id = ? LIMIT 1');
-        $customerStmt->bind_param('i', $customerId);
-        $customerStmt->execute();
-        $customer = $customerStmt->get_result()->fetch_assoc();
-        if (!$customer) {
-            $conn->close();
-            respond(['success' => false, 'error' => 'Your account contact details could not be loaded. Please sign in again.'], 401);
-        }
-        $accountContact = [
-            'name' => (string)$customer['fullname'],
-            'email' => (string)$customer['email'],
-            'phone' => (string)$customer['phone_num'],
-        ];
-    }
     $conn->close();
-    respond([
-        'success' => true,
-        'types' => array_values($types),
-        'csrfToken' => csrfToken(),
-        'accountBooking' => $accountBooking,
-        'accountContact' => $accountContact,
-    ]);
+    respond(['success' => true, 'types' => array_values($types)]);
 } catch (mysqli_sql_exception $exception) {
     if (isset($conn) && $conn instanceof mysqli) {
         $conn->close();

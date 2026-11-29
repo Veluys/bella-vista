@@ -33,12 +33,12 @@
   const cardContainer = stage.querySelector('.food-cards');
   const dotContainer = stage.querySelector('.food-dots');
   const homeScriptUrl = document.currentScript?.src || window.location.href;
-  const dishPhoto = id => new URL(`../assets/menu-items/dish-${id}.png`, homeScriptUrl).href;
+  const dishPhoto = id => new URL(`../assets/menu-items/dish-${id}.png?v=hd-20261124`, homeScriptUrl).href;
   const foods = [
     { name: 'Crispy Pata', label: "Chef's pick", image: dishPhoto(1) },
     { name: 'Beef Kare-Kare', label: 'Filipino classic', image: dishPhoto(2) },
-    { name: 'Halo-Halo Cheesecake', label: 'Best Seller', image: dishPhoto(7) },
-    { name: 'Fresh Fruit Shakes', label: 'House favorite', image: dishPhoto(8) },
+    { name: 'Leche Flan', label: 'Best Seller', image: dishPhoto(107) },
+    { name: 'Matcha Latte', label: 'House favorite', image: dishPhoto(118) },
   ];
   const cards = [];
   let centerIndex = foods.length ? Math.min(1, foods.length - 1) : 0;

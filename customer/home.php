@@ -2,6 +2,9 @@
 require_once __DIR__ . '/../includes/auth.php';
 requireRole('customer');
 $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0] ?: 'Customer';
+if (empty($_SESSION['inquiry_csrf'])) {
+  $_SESSION['inquiry_csrf'] = bin2hex(random_bytes(32));
+}
 ?>
 <!doctype html>
 <html lang="en">
@@ -14,12 +17,12 @@ $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="../css/home.css?v=12">
-  <link rel="stylesheet" href="../css/menu-overlay.css?v=2">
-  <link rel="stylesheet" href="customer.css?v=6">
-  <link rel="stylesheet" href="../css/site-layout.css?v=4">
+  <link rel="stylesheet" href="../css/home.css?v=18">
+  <link rel="stylesheet" href="../css/menu-overlay.css?v=3">
+  <link rel="stylesheet" href="customer.css?v=8">
+  <link rel="stylesheet" href="../css/site-layout.css?v=11">
 </head>
-<body class="customer-site" data-account-name="<?= h((string)($_SESSION['fullname'] ?? '')) ?>">
+<body class="customer-site">
   <main class="site-page">
     <section class="landing home-hero customer-hero" id="home">
       <div class="shade" aria-hidden="true"></div>
@@ -30,10 +33,11 @@ $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0
             <a href="#home">Home</a>
             <a href="#about">About</a>
             <a href="#menu">Menu</a>
-            <a href="#visit">Visit</a>
+            <a href="#visit">Visit Us</a>
             <a href="reservations.html">Reservation</a>
+            <a href="account.php">My Account</a>
           </div>
-          <form class="logout-form" method="post" action="../logout.php"><input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>"><button class="sign-in customer-logout" type="submit">Log out</button></form>
+          <a class="sign-in customer-logout" href="../logout.php">Log out</a>
         </nav>
       </header>
       <section class="hero-copy customer-hero-copy" aria-label="Welcome to Bella Vista Dining">
@@ -69,10 +73,12 @@ $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0
     </section>
 
     <section class="menu-section" id="menu" aria-labelledby="menu-heading">
+      <p class="menu-eyebrow">MADE FOR THE MOMENT</p>
       <h2 id="menu-heading">Explore the Menu</h2>
+      <p class="menu-intro">Filipino favorites, comforting classics, and something sweet to finish.</p>
       <div class="menu-categories menu-category-cards">
         <article class="menu-card menu-category-card">
-          <img class="menu-category-photo" src="../assets/menu-items/dish-1.png" alt="Crispy Pata, a main course" loading="lazy">
+          <img class="menu-category-photo" src="../assets/menu-items/dish-1.png?v=hd-20261124" alt="Crispy Pata, a main course" loading="lazy">
           <div class="menu-card-space" aria-hidden="true"></div>
           <span class="category-number">01 / THE TABLE</span>
           <h3>Main courses &amp; specialties</h3>
@@ -80,7 +86,7 @@ $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0
           <button type="button" class="menu-open-link" data-menu-category="main">Explore category <span aria-hidden="true">→</span></button>
         </article>
         <article class="menu-card menu-category-card">
-          <img class="menu-category-photo" src="../assets/menu-items/dish-4.png" alt="Caesar Salad, an appetizer" loading="lazy">
+          <img class="menu-category-photo" src="../assets/menu-items/dish-37.png?v=hd-20261124" alt="Bulalo soup, a warm bowl to begin your meal" loading="lazy">
           <div class="menu-card-space" aria-hidden="true"></div>
           <span class="category-number">02 / FIRST BITES</span>
           <h3>Appetizers &amp; soup</h3>
@@ -88,7 +94,7 @@ $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0
           <button type="button" class="menu-open-link" data-menu-category="appetizers">Explore category <span aria-hidden="true">→</span></button>
         </article>
         <article class="menu-card menu-category-card">
-          <img class="menu-category-photo" src="../assets/menu-items/dish-7.png" alt="Halo-Halo Cheesecake, a dessert" loading="lazy">
+          <img class="menu-category-photo" src="../assets/menu-items/dish-107.png?v=hd-20261124" alt="Leche Flan, a Filipino dessert" loading="lazy">
           <div class="menu-card-space" aria-hidden="true"></div>
           <span class="category-number">03 / A SWEET ENDING</span>
           <h3>Desserts &amp; drinks</h3>
@@ -103,6 +109,7 @@ $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0
         <div class="visit-info">
           <h2 id="visit-heading">Visit Us</h2>
           <p>Plan your visit with our opening hours and house policies. We look forward to welcoming you to Bella Vista Dining.</p>
+          <button class="visit-inquiry-button" id="open-inquiry-dialog" type="button">Send Inquiry</button>
           <div class="hours-row"><strong>TUESDAY–SUNDAY</strong><span>10:00 AM–10:00 PM</span></div>
           <div class="hours-row"><strong>EVERY MONDAY</strong><span>CLOSED</span></div>
         </div>
@@ -116,14 +123,42 @@ $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0
       </div>
     </section>
 
+    <dialog class="customer-inquiry-dialog" id="customer-inquiry-dialog" aria-labelledby="customer-inquiry-title">
+      <section class="customer-inquiry-form-view" id="customer-inquiry-form-view">
+        <header class="customer-inquiry-heading">
+          <h2 id="customer-inquiry-title">Send an inquiry</h2>
+          <p>Have a question about your visit? Send our team a message.</p>
+        </header>
+        <form id="customer-inquiry-form" novalidate>
+          <input type="hidden" name="csrf_token" value="<?= h($_SESSION['inquiry_csrf']) ?>">
+          <label>Full name<input id="customer-inquiry-name" name="name" type="text" maxlength="120" autocomplete="name" placeholder="Enter your full name" required></label>
+          <label>Email<input id="customer-inquiry-email" name="email" type="email" maxlength="255" autocomplete="email" placeholder="Enter your email address" required></label>
+          <label>Your message<textarea id="customer-inquiry-message" name="message" rows="5" maxlength="2000" placeholder="Tell us how we can help with your visit..." required></textarea></label>
+          <p class="customer-inquiry-reply-note">Our team will reply to the email address you provide.</p>
+          <p class="customer-inquiry-error" id="customer-inquiry-error" role="alert" hidden></p>
+          <footer class="customer-inquiry-actions">
+            <button class="customer-inquiry-cancel" type="button" data-close-inquiry>Cancel</button>
+            <button class="customer-inquiry-submit" type="submit">Send inquiry</button>
+          </footer>
+        </form>
+      </section>
+      <section class="customer-inquiry-success" id="customer-inquiry-success" aria-labelledby="customer-inquiry-success-title" hidden>
+        <h2 id="customer-inquiry-success-title">Inquiry sent</h2>
+        <p>Thank you for reaching out. Your inquiry has been sent to our restaurant team.</p>
+        <p>We’ll reply to the email address you provided.</p>
+        <footer class="customer-inquiry-success-actions"><button class="customer-inquiry-submit" type="button" data-close-inquiry>Done</button></footer>
+      </section>
+    </dialog>
+
     <footer class="site-footer">
       <a class="footer-brand" href="#home"><img src="../assets/images/bella-vista-logo.png" alt=""><span>Bella Vista Dining</span></a>
       <address><a href="tel:09123456789">0912 345 6789</a><a href="mailto:bellavista@gmail.com">bellavista@gmail.com</a><span>@bella_vista</span></address>
     </footer>
   </main>
-  <script src="../js/home.js?v=9" charset="utf-8" defer></script>
+  <script src="../js/home.js?v=10" charset="utf-8" defer></script>
   <script src="../js/menu-data.js?v=1" charset="utf-8" defer></script>
   <script src="../js/menu-overlay.js?v=4" charset="utf-8" defer></script>
-  <script src="customer-auth.js?v=2" charset="utf-8" defer></script>
+  <script src="customer-auth.js?v=1" charset="utf-8" defer></script>
+  <script src="inquiry.js?v=1" charset="utf-8" defer></script>
 </body>
 </html>

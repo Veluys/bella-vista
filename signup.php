@@ -11,12 +11,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim((string)($_POST['username'] ?? ''));
     $password = (string)($_POST['password'] ?? '');
     $confirmPassword = (string)($_POST['confirmPassword'] ?? '');
-    $csrf = (string)($_POST['csrf_token'] ?? '');
     $fullName = trim(implode(' ', array_filter([$firstName, $middleName, $surname], fn($part) => $part !== '')));
 
-    if (!verifyCsrfToken($csrf)) {
-        $error = 'This form has expired. Please reload the page and try again.';
-    } elseif ($surname === '' || $firstName === '' || $fullName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)
+    if ($surname === '' || $firstName === '' || $fullName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)
         || !preg_match('/^[0-9]{10,11}$/', $phone) || !preg_match('/^[A-Za-z0-9._-]{3,255}$/', $username)
         || strlen($password) < 8 || strlen($password) > 72 || $password !== $confirmPassword) {
         $error = 'Please check the form fields and make sure the passwords match.';
@@ -41,8 +38,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $account->execute();
             $conn->commit();
             $conn->close();
-            $_SESSION['flash_message'] = 'Your account was created. Please sign in.';
-            redirect('signin.php');
+            redirect('signin.php?registered=1');
         } catch (DomainException $exception) {
             $conn->close();
             $error = 'That email is already in use. Please use a different email.';
@@ -68,11 +64,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/home.css?v=10">
-  <link rel="stylesheet" href="css/signin.css?v=2">
-  <link rel="stylesheet" href="css/signup.css?v=2">
-  <link rel="stylesheet" href="css/site-layout.css?v=4">
+  <link rel="stylesheet" href="css/signin.css?v=15">
+  <link rel="stylesheet" href="css/signup.css?v=3">
+  <link rel="stylesheet" href="css/site-layout.css?v=11">
+  <link rel="stylesheet" href="css/auth-fit.css?v=2">
 </head>
-<body class="public-site">
+<body class="public-site signup-site">
   <main class="landing auth-page" id="home">
     <div class="shade" aria-hidden="true"></div>
 
@@ -97,42 +94,42 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
     <section class="auth-panel signup-panel" aria-labelledby="signup-heading">
       <h2 id="signup-heading">Sign up</h2>
+      <p class="auth-intro">Create an account for your next dining experience.</p>
       <form class="auth-form" id="signup-form" method="post">
-        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
         <div class="signup-field">
           <label for="surname">Surname</label>
-          <input id="surname" name="surname" type="text" autocomplete="family-name" required>
+          <input id="surname" name="surname" type="text" maxlength="255" autocomplete="family-name" title="Enter your last name." required>
         </div>
 
         <div class="signup-field">
           <label for="first-name">First name</label>
-          <input id="first-name" name="firstName" type="text" autocomplete="given-name" required>
+          <input id="first-name" name="firstName" type="text" maxlength="255" autocomplete="given-name" title="Enter your first name." required>
         </div>
 
         <div class="signup-field">
           <label for="middle-name">Middle name <span class="optional-label">(optional)</span></label>
-          <input id="middle-name" name="middleName" type="text" autocomplete="additional-name">
+          <input id="middle-name" name="middleName" type="text" maxlength="255" autocomplete="additional-name" title="Enter your middle name, if you have one.">
         </div>
 
         <div class="signup-field">
           <label for="signup-email">Email</label>
-          <input id="signup-email" name="email" type="email" placeholder="Enter your email" autocomplete="email" required>
+          <input id="signup-email" name="email" type="email" maxlength="255" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}" data-validation-message="Enter an email with @ and a domain ending, such as name@example.com." placeholder="Enter your email" autocomplete="email" title="Enter a valid email address, such as name@example.com." required>
         </div>
 
         <div class="signup-field">
           <label for="phone-number">Phone number</label>
-          <input id="phone-number" name="phone" type="tel" placeholder="Enter your phone number" autocomplete="tel" inputmode="numeric" pattern="[0-9]{10,11}" title="Enter 10 or 11 digits" required>
+          <input id="phone-number" name="phone" type="tel" minlength="10" maxlength="11" placeholder="09XXXXXXXXX" autocomplete="tel" inputmode="numeric" pattern="[0-9]{10,11}" data-validation-message="Enter 10 or 11 digits, using numbers only." title="Enter 10 or 11 digits, using numbers only." required>
         </div>
 
         <div class="signup-field">
           <label for="username">Username</label>
-          <input id="username" name="username" type="text" placeholder="Choose a username" autocomplete="username" minlength="3" maxlength="255" pattern="[A-Za-z0-9._-]+" required>
+          <input id="username" name="username" type="text" placeholder="Choose a username" autocomplete="username" minlength="3" maxlength="255" pattern="[A-Za-z0-9._-]+" data-validation-message="Use letters, numbers, periods, underscores, or hyphens only." title="Use at least 3 characters: letters, numbers, periods, underscores, or hyphens." required>
         </div>
 
         <div class="signup-field">
           <label for="signup-password">Password</label>
           <div class="password-field">
-            <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+            <input id="signup-password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" title="Use 8 to 72 characters." required>
             <button class="password-toggle" type="button" data-password-toggle="signup-password" aria-controls="signup-password" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle><path class="eye-slash" d="m3 3 18 18"></path></svg></button>
           </div>
         </div>
@@ -140,7 +137,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <div class="signup-field">
           <label for="confirm-password">Confirm password</label>
           <div class="password-field">
-            <input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" required>
+            <input id="confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="72" title="Re-enter the same password." required>
             <button class="password-toggle" type="button" data-password-toggle="confirm-password" aria-controls="confirm-password" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"></path><circle cx="12" cy="12" r="3"></circle><path class="eye-slash" d="m3 3 18 18"></path></svg></button>
           </div>
         </div>
@@ -148,12 +145,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <button class="auth-submit" type="submit">Sign up</button>
         <p class="form-message" id="signup-message" aria-live="polite"><?= h($error) ?></p>
       </form>
-      <div class="signup-prompt">
+      <div class="signup-prompt account-prompt">
         <span>Already have an account?</span>
         <a class="signup-button" href="signin.php">Sign In</a>
       </div>
     </section>
   </main>
+  <script src="js/form-validation.js?v=2" charset="utf-8" defer></script>
   <script src="js/signup.js?v=5" charset="utf-8" defer></script>
 </body>
 </html>

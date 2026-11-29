@@ -1,0 +1,35 @@
+.manager-profile-link.current { color:#d4b86f; }
+.manager-profile-main { padding-bottom:54px; }
+.profile-manager-nav { margin-bottom:0; }
+.profile-manager-nav a { display:flex; align-items:center; justify-content:center; }
+.manager-profile-heading { padding:26px 0 0; }
+.manager-profile-heading h1 { margin:0; color:#f9f1e8; font:600 clamp(27px,4vw,36px) Lora,Georgia,serif; text-transform:uppercase; }
+.manager-profile-heading p { margin:8px 0 26px; color:#c4ac78; font-size:12px; }
+.manager-profile-card { width:min(900px,100%); margin:0 auto 48px; overflow:hidden; border:1px solid #d9c39f; border-radius:18px; color:#33221b; background:#fbf6ed; box-shadow:0 12px 32px #0003; }
+.manager-profile-card-heading { padding:24px 30px 0; }
+.manager-profile-card-heading h2 { margin:0; color:#850600; font:600 25px/1.25 Lora,Georgia,serif; }
+.manager-profile-card-heading p { margin:7px 0 0; color:#806d59; font-size:11px; }
+.manager-profile-message { display:none; margin:16px 30px 0; padding:11px 13px; border:1px solid #d8c7aa; border-radius:8px; color:#604b35; background:#f4ecde; font-size:12px; }
+.manager-profile-message:not(:empty) { display:block; }
+.manager-profile-message.error { border-color:#d2a19a; color:#7f1614; background:#fff0ed; }
+.manager-profile-message.success { border-color:#b9cba9; color:#315c3b; background:#edf6ee; }
+.manager-profile-form { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:17px 24px; padding:22px 30px 0; }
+.manager-profile-field { display:grid; gap:7px; color:#33221b; font-size:11px; font-weight:500; }
+.manager-profile-field input { width:100%; min-height:42px; padding:9px 12px; border:1px solid #ddcfbb; border-radius:8px; outline:none; color:#49372c; background:#fffdfa; font:400 12px Poppins,Arial,sans-serif; }
+.manager-profile-field input:focus { border-color:#a87552; box-shadow:0 0 0 3px #a8755222; }
+.manager-password-control { position:relative; display:block; }
+.manager-password-control input { padding-right:46px; }
+.manager-password-control button { position:absolute; top:50%; right:8px; display:grid; width:30px; height:30px; place-items:center; transform:translateY(-50%); border:0; border-radius:6px; color:#8c7966; background:transparent; cursor:pointer; }
+.manager-password-control button:hover { color:#780002; background:#f2eadf; }
+.manager-password-control svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.manager-profile-actions { grid-column:1/-1; display:flex; justify-content:space-between; gap:16px; margin:7px -30px 0; padding:17px 30px 22px; border-top:1px solid #e5dac9; }
+.manager-profile-actions .primary-button,.manager-profile-actions .secondary-button { display:inline-flex; min-width:164px; min-height:42px; align-items:center; justify-content:center; padding:10px 20px; text-align:center; font:500 12px Poppins,Arial,sans-serif; text-decoration:none; }
+.manager-profile-actions .primary-button:disabled { cursor:wait; opacity:.7; }
+@media(max-width:650px) {
+  .manager-profile-heading { padding-top:22px; }
+  .manager-profile-heading p { margin-bottom:19px; }
+  .manager-profile-card-heading { padding:21px 20px 0; }
+  .manager-profile-form { grid-template-columns:1fr; gap:14px; padding:20px 20px 0; }
+  .manager-profile-actions { margin-inline:-20px; padding:15px 20px 19px; }
+  .manager-profile-actions .primary-button,.manager-profile-actions .secondary-button { min-width:0; flex:1; }
+}

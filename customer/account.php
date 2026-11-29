@@ -1,0 +1,205 @@
+<?php
+require_once __DIR__ . '/../includes/auth.php';
+requireRole('customer');
+
+$customerId = (int)($_SESSION['user_id'] ?? 0);
+$accountId = (int)($_SESSION['account_id'] ?? 0);
+if (empty($_SESSION['customer_account_csrf'])) {
+    $_SESSION['customer_account_csrf'] = bin2hex(random_bytes(32));
+}
+
+$success = '';
+$error = '';
+$form = null;
+$reservations = [];
+
+function accountNameParts(string $fullName): array
+{
+    $parts = preg_split('/\s+/', trim($fullName), -1, PREG_SPLIT_NO_EMPTY) ?: [];
+    if (count($parts) < 2) {
+        return [$fullName, '', ''];
+    }
+    $firstName = array_shift($parts);
+    $surname = array_pop($parts);
+    return [$firstName, implode(' ', $parts), $surname];
+}
+
+try {
+    $conn = getDB();
+    $profileQuery = $conn->prepare('SELECT ca.acc_id, ca.cust_id, ca.username, c.fullname, c.email, c.phone_num FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE ca.acc_id = ? AND ca.cust_id = ? AND ca.is_archived = 0 LIMIT 1');
+    $profileQuery->bind_param('ii', $accountId, $customerId);
+    $profileQuery->execute();
+    $profile = $profileQuery->get_result()->fetch_assoc();
+    if (!$profile) {
+        $conn->close();
+        session_destroy();
+        redirect('../signin.php');
+    }
+
+    if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+        $surname = trim((string)($_POST['surname'] ?? ''));
+        $firstName = trim((string)($_POST['first_name'] ?? ''));
+        $middleName = trim((string)($_POST['middle_name'] ?? ''));
+        $email = trim((string)($_POST['email'] ?? ''));
+        $phone = trim((string)($_POST['phone'] ?? ''));
+        $username = trim((string)($_POST['username'] ?? ''));
+        $password = (string)($_POST['password'] ?? '');
+        $confirmPassword = (string)($_POST['confirm_password'] ?? '');
+        $fullName = trim(implode(' ', array_filter([$firstName, $middleName, $surname], fn($part) => $part !== '')));
+        $form = compact('surname', 'firstName', 'middleName', 'email', 'phone', 'username');
+
+        if (!hash_equals($_SESSION['customer_account_csrf'], (string)($_POST['csrf_token'] ?? ''))) {
+            $error = 'This form has expired. Please reload the page and try again.';
+        } elseif ($surname === '' || $firstName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)
+            || !preg_match('/^[0-9]{10,11}$/', $phone) || !preg_match('/^[A-Za-z0-9._-]{3,255}$/', $username)) {
+            $error = 'Check your name, email, phone number, and username.';
+        } elseif ($password !== '' && (strlen($password) < 8 || strlen($password) > 72)) {
+            $error = 'A new password must be between 8 and 72 characters.';
+        } elseif ($password !== $confirmPassword) {
+            $error = 'The passwords do not match.';
+        } else {
+            $emailCheck = $conn->prepare('SELECT cust_id FROM customers WHERE email = ? AND cust_id <> ? LIMIT 1');
+            $emailCheck->bind_param('si', $email, $customerId);
+            $emailCheck->execute();
+            $usernameCheck = $conn->prepare('SELECT acc_id FROM customer_accounts WHERE username = ? AND acc_id <> ? LIMIT 1');
+            $usernameCheck->bind_param('si', $username, $accountId);
+            $usernameCheck->execute();
+
+            if ($emailCheck->get_result()->num_rows > 0) {
+                $error = 'That email is already in use.';
+            } elseif ($usernameCheck->get_result()->num_rows > 0) {
+                $error = 'That username is already in use.';
+            } else {
+                $conn->begin_transaction();
+                $updateCustomer = $conn->prepare('UPDATE customers SET fullname = ?, email = ?, phone_num = ? WHERE cust_id = ?');
+                $updateCustomer->bind_param('sssi', $fullName, $email, $phone, $customerId);
+                $updateCustomer->execute();
+
+                if ($password !== '') {
+                    $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+                    $updateAccount = $conn->prepare('UPDATE customer_accounts SET username = ?, password_hash = ? WHERE acc_id = ? AND cust_id = ? AND is_archived = 0');
+                    $updateAccount->bind_param('ssii', $username, $passwordHash, $accountId, $customerId);
+                } else {
+                    $updateAccount = $conn->prepare('UPDATE customer_accounts SET username = ? WHERE acc_id = ? AND cust_id = ? AND is_archived = 0');
+                    $updateAccount->bind_param('sii', $username, $accountId, $customerId);
+                }
+                $updateAccount->execute();
+                $conn->commit();
+                $_SESSION['fullname'] = $fullName;
+                $_SESSION['customer_account_csrf'] = bin2hex(random_bytes(32));
+                $success = 'Your profile has been updated.';
+                $form = null;
+                $profile['fullname'] = $fullName;
+                $profile['email'] = $email;
+                $profile['phone_num'] = $phone;
+                $profile['username'] = $username;
+            }
+        }
+    }
+
+    [$profileFirstName, $profileMiddleName, $profileSurname] = accountNameParts((string)$profile['fullname']);
+    if ($form === null) {
+        $form = [
+            'surname' => $profileSurname,
+            'firstName' => $profileFirstName,
+            'middleName' => $profileMiddleName,
+            'email' => (string)$profile['email'],
+            'phone' => (string)$profile['phone_num'],
+            'username' => (string)$profile['username'],
+        ];
+    }
+
+    $reservationQuery = $conn->prepare("SELECT r.reservation_id, r.table_id, r.reservation_date, r.start_time, r.end_time, r.set_guests_num, r.status, tt.table_type_name, t.table_code, tt.reservation_fee, rp.charged_fee, rp.paid_amount, rp.pay_method, COALESCE(preorder.items, '') AS preorder_items FROM reservations r JOIN tables t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id LEFT JOIN (SELECT o.reservation_id, GROUP_CONCAT(CONCAT(mi.item_name, ' × ', oi.quantity) ORDER BY mi.item_name SEPARATOR ', ') AS items FROM orders o JOIN order_items oi ON oi.order_id = o.order_id JOIN menu_items mi ON mi.menu_item_id = oi.menu_item_id WHERE o.is_preorder = 1 AND o.status <> 'cancelled' GROUP BY o.reservation_id) preorder ON preorder.reservation_id = r.reservation_id WHERE r.cust_id = ? ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
+    $reservationQuery->bind_param('i', $customerId);
+    $reservationQuery->execute();
+    $reservations = $reservationQuery->get_result()->fetch_all(MYSQLI_ASSOC);
+    $conn->close();
+} catch (mysqli_sql_exception $exception) {
+    if (isset($conn) && $conn instanceof mysqli) {
+        if ($conn->errno) {
+            try { $conn->rollback(); } catch (Throwable $ignored) {}
+        }
+        $conn->close();
+    }
+    $error = 'We could not load your account right now. Please try again later.';
+    $form ??= ['surname' => '', 'firstName' => '', 'middleName' => '', 'email' => '', 'phone' => '', 'username' => ''];
+}
+
+?>
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0a0707">
+  <link rel="icon" type="image/png" href="../assets/images/favicon.png">
+  <title>My Account | Bella Vista Dining</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="reservations.css?v=2">
+  <link rel="stylesheet" href="account.css?v=2">
+  <link rel="stylesheet" href="../css/site-layout.css?v=4">
+</head>
+<body class="account-page">
+  <header class="reservations-header account-header">
+    <a class="reservations-brand" href="home.php#home" aria-label="Bella Vista Dining home"><img src="../assets/images/bella-vista-logo.png" alt=""><span>Bella Vista Dining</span></a>
+    <nav aria-label="Customer navigation">
+      <a href="home.php#home">Home</a><a href="home.php#about">About</a><a href="home.php#menu">Menu</a><a href="home.php#visit">Visit Us</a><a href="reservations.html">Reservation</a><a class="active" href="account.php" aria-current="page">My Account</a><a class="account-logout" href="../logout.php">Logout</a>
+    </nav>
+  </header>
+  <main class="account-main">
+    <div class="account-heading"><div><h1>My Account</h1><p>Manage your personal profile, table reservations, and dining history.</p></div></div>
+    <?php if ($success !== ''): ?><p class="account-message success" role="status"><?= h($success) ?></p><?php endif; ?>
+    <?php if ($error !== ''): ?><p class="account-message error" role="alert"><?= h($error) ?></p><?php endif; ?>
+
+    <section class="account-section profile-section" aria-labelledby="profile-title">
+      <h2 id="profile-title">Edit Profile</h2>
+      <form method="post" class="profile-form" autocomplete="on">
+        <input type="hidden" name="csrf_token" value="<?= h($_SESSION['customer_account_csrf']) ?>">
+        <label class="account-field">Surname<input name="surname" value="<?= h((string)$form['surname']) ?>" maxlength="255" autocomplete="family-name" title="Enter your last name." required></label>
+        <label class="account-field">First name<input name="first_name" value="<?= h((string)$form['firstName']) ?>" maxlength="255" autocomplete="given-name" title="Enter your first name." required></label>
+        <label class="account-field">Middle name<input name="middle_name" value="<?= h((string)$form['middleName']) ?>" maxlength="255" autocomplete="additional-name"></label>
+        <label class="account-field">Phone number<input type="tel" name="phone" value="<?= h((string)$form['phone']) ?>" minlength="10" maxlength="11" pattern="[0-9]{10,11}" data-validation-message="Enter 10 or 11 digits, using numbers only." inputmode="numeric" autocomplete="tel" title="Enter 10 or 11 digits, using numbers only." required></label>
+        <label class="account-field">Email<input type="email" name="email" value="<?= h((string)$form['email']) ?>" maxlength="255" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}" data-validation-message="Enter an email with @ and a domain ending, such as name@example.com." autocomplete="email" title="Enter a valid email address, such as name@example.com." required></label>
+        <label class="account-field">Username<input name="username" value="<?= h((string)$form['username']) ?>" minlength="3" maxlength="255" pattern="[A-Za-z0-9._-]+" data-validation-message="Use letters, numbers, periods, underscores, or hyphens only." autocomplete="username" title="Use at least 3 characters: letters, numbers, periods, underscores, or hyphens." required></label>
+        <label class="account-field">New password<span class="password-control"><input id="account-password" type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Enter your password" title="Use 8 to 72 characters if changing your password."><button class="password-toggle" type="button" aria-label="Show new password" aria-pressed="false" data-password-toggle="account-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg></button></span></label>
+        <label class="account-field">Confirm new password<span class="password-control"><input id="account-confirm-password" type="password" name="confirm_password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Confirm your password" title="Re-enter the same password."><button class="password-toggle" type="button" aria-label="Show confirmation password" aria-pressed="false" data-password-toggle="account-confirm-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg></button></span></label>
+        <div class="profile-actions"><p>Password must be at least 8 characters if changed.</p><button type="submit">Save Changes</button></div>
+      </form>
+    </section>
+
+    <section class="account-section reservations-section" aria-labelledby="reservations-title">
+      <div class="account-section-heading"><h2 id="reservations-title">Reservations</h2><span><?= count($reservations) ?> <?= count($reservations) === 1 ? 'reservation' : 'reservations' ?></span></div>
+      <?php if ($reservations === []): ?>
+        <div class="account-empty">You do not have any reservations yet. <a href="../reservation.html">Book a table</a>.</div>
+      <?php else: ?>
+        <div class="account-reservation-list">
+          <?php foreach ($reservations as $reservation):
+              $reference = sprintf('VR-%02d-%s-%d', (int)$reservation['table_id'], date('md', strtotime((string)$reservation['reservation_date'])), (int)$reservation['reservation_id']);
+              $status = ucwords(str_replace('-', ' ', (string)$reservation['status']));
+              $paid = (float)($reservation['paid_amount'] ?? 0);
+              $fee = (float)($reservation['charged_fee'] ?? $reservation['reservation_fee']);
+              $dateLabel = date('l, F d, Y', strtotime((string)$reservation['reservation_date']));
+              $timeLabel = date('g:i A', strtotime((string)$reservation['start_time'])) . ' – ' . date('g:i A', strtotime((string)$reservation['end_time']));
+          ?>
+          <article class="account-reservation-card">
+            <div class="account-receipt-head"><div><span>Reservation Reference Code:</span><strong><?= h($reference) ?></strong></div><div class="account-receipt-paid"><span><?= $paid > 0 ? 'Paid to Date:' : 'Amount Paid:' ?></span><strong>₱<?= number_format($paid, 2) ?></strong></div></div>
+            <div class="account-reservation-details">
+              <div><span>Date</span><strong><?= h($dateLabel) ?></strong></div><div><span>Time</span><strong><?= h($timeLabel) ?></strong></div>
+              <div><span>Table</span><strong><?= h((string)$reservation['table_type_name'] . ' ' . (string)$reservation['table_code']) ?></strong></div><div><span>Guests</span><strong><?= (int)$reservation['set_guests_num'] ?> <?= (int)$reservation['set_guests_num'] === 1 ? 'person' : 'persons' ?></strong></div>
+              <div><span>Reservation Fee</span><strong>₱<?= number_format($fee, 2) ?></strong></div><div><span>Payment Method</span><strong><?= h(ucfirst((string)($reservation['pay_method'] ?? 'Not recorded'))) ?></strong></div>
+              <div class="account-preorder"><span>Pre-Order</span><strong><?= h((string)($reservation['preorder_items'] ?: 'No pre-order recorded')) ?></strong></div>
+            </div>
+            <div class="account-reservation-meta"><span>Booking details from your reservation history.</span><span class="account-status status-<?= h(strtolower((string)$reservation['status'])) ?>">Status: <?= h($status) ?></span></div>
+          </article>
+          <?php endforeach; ?>
+        </div>
+      <?php endif; ?>
+    </section>
+    <footer class="account-footer"><span>BELLA VISTA DINING</span><a href="../reservation.html">Book another table</a></footer>
+  </main>
+  <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
+  <script src="account.js?v=1" charset="utf-8" defer></script>
+</body>
+</html>

@@ -15,7 +15,7 @@ function respond(array $payload, int $status = 200): never
 
 function columns(mysqli $conn, string $table): array
 {
-    if (!in_array($table, ['tables', 'menu_items', 'table_types'], true)) {
+    if (!in_array($table, ['tables', 'menu_items', 'table_types', 'internal_users', 'customers', 'customer_accounts', 'reservations'], true)) {
         throw new RuntimeException('Unsupported table.');
     }
     $result = $conn->query("SHOW COLUMNS FROM `{$table}`");
@@ -132,12 +132,131 @@ function listRecords(mysqli $conn): array
         $categories[] = ['id' => (int)$row['menu_type_id'], 'name' => (string)$row['menu_type_name']];
     }
 
-    return ['tables' => $tables, 'tableTypes' => array_values($typesById), 'menuItems' => $menu, 'menuTypes' => $categories];
+    $accountArchive = archiveColumn(columns($conn, 'internal_users'));
+    $accountResult = $conn->query("SELECT iu.user_id, iu.fullname, iu.email, iu.phone_num, iu.is_present, ir.role_name FROM internal_users iu JOIN internal_roles ir ON ir.role_id = iu.role_id WHERE iu.`{$accountArchive}` = 0 ORDER BY iu.user_id");
+    $accounts = [];
+    while ($row = $accountResult->fetch_assoc()) {
+        $accounts[] = [
+            'id' => (int)$row['user_id'],
+            'fullname' => (string)$row['fullname'],
+            'email' => (string)$row['email'],
+            'phone' => (string)$row['phone_num'],
+            'role' => ucfirst(strtolower((string)$row['role_name'])),
+            'status' => (bool)$row['is_present'] ? 'Active' : 'Inactive',
+        ];
+    }
+
+    $customerArchive = archiveColumn(columns($conn, 'customer_accounts'));
+    $customerResult = $conn->query("SELECT ca.acc_id, ca.cust_id, ca.username, c.fullname, c.email, c.phone_num FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE ca.`{$customerArchive}` = 0 ORDER BY ca.acc_id");
+    $customerAccounts = [];
+    while ($row = $customerResult->fetch_assoc()) {
+        $customerAccounts[(int)$row['cust_id']] = [
+            'id' => 'CUST-' . (int)$row['cust_id'],
+            'archiveId' => (int)$row['acc_id'],
+            'name' => (string)$row['fullname'],
+            'email' => (string)$row['email'],
+            'phone' => '+63 ' . (string)$row['phone_num'],
+            'username' => (string)$row['username'],
+            'status' => 'Active',
+            'logs' => [],
+        ];
+    }
+    if ($customerAccounts) {
+        $reservationResult = $conn->query("SELECT r.cust_id, r.reservation_date, r.start_time, r.set_guests_num, t.table_code FROM reservations r JOIN tables t ON t.table_id = r.table_id ORDER BY r.reservation_date DESC, r.start_time DESC");
+        while ($row = $reservationResult->fetch_assoc()) {
+            $custId = (int)$row['cust_id'];
+            if (isset($customerAccounts[$custId]) && count($customerAccounts[$custId]['logs']) < 5) {
+                $customerAccounts[$custId]['logs'][] = [
+                    'date' => date('M d, Y', strtotime((string)$row['reservation_date'])),
+                    'table' => (string)$row['table_code'],
+                    'guests' => (int)$row['set_guests_num'],
+                ];
+            }
+        }
+    }
+
+    $inquiries = [];
+    $inquiryTable = $conn->query("SHOW TABLES LIKE 'customer_inquiries'")->fetch_row();
+    if ($inquiryTable) {
+        $inquiryResult = $conn->query("SELECT inquiry_id, cust_id, customer_name, customer_email, message, reply, status, created_at FROM customer_inquiries WHERE is_archived = 0 ORDER BY created_at DESC, inquiry_id DESC");
+        while ($row = $inquiryResult->fetch_assoc()) {
+            $inquiries[] = ['id' => 'INQ-' . (int)$row['inquiry_id'], 'recordId' => (int)$row['inquiry_id'], 'customerId' => 'CUST-' . (int)$row['cust_id'], 'customer' => (string)$row['customer_name'], 'email' => (string)$row['customer_email'], 'message' => (string)$row['message'], 'reply' => (string)($row['reply'] ?? ''), 'date' => date('M d, Y', strtotime((string)$row['created_at'])), 'status' => (string)$row['status']];
+        }
+    }
+
+    return ['tables' => $tables, 'tableTypes' => array_values($typesById), 'menuItems' => $menu, 'menuTypes' => $categories, 'staffAccounts' => $accounts, 'customerAccounts' => array_values($customerAccounts), 'inquiries' => $inquiries];
+}
+
+function archivedRecords(mysqli $conn, string $kind): array
+{
+    if ($kind === 'tables') {
+        $archive = archiveColumn(columns($conn, 'tables'));
+        $status = statusColumn(columns($conn, 'tables'));
+        $statusSelection = $status ? "t.`{$status}`" : "'Available'";
+        $stmt = $conn->prepare("SELECT t.table_id, t.table_code, {$statusSelection} AS table_status, tt.table_type_id, tt.table_type_name, tt.max_capacity FROM `tables` t JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE t.`{$archive}` = 1 ORDER BY t.table_code");
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $items = [];
+        $types = getTableTypes($conn);
+        while ($row = $result->fetch_assoc()) {
+            $type = array_values(array_filter($types, fn($item) => $item['id'] === (int)$row['table_type_id']))[0] ?? ['min' => 1];
+            $items[] = ['id' => (int)$row['table_id'], 'code' => (string)$row['table_code'], 'typeId' => (int)$row['table_type_id'], 'type' => (string)$row['table_type_name'], 'min' => (int)$type['min'], 'max' => (int)$row['max_capacity'], 'status' => (string)$row['table_status']];
+        }
+        return $items;
+    }
+    if ($kind === 'inquiries') {
+        $exists = $conn->query("SHOW TABLES LIKE 'customer_inquiries'")->fetch_row();
+        if (!$exists) return [];
+        $result = $conn->query("SELECT inquiry_id, cust_id, customer_name, customer_email, message, reply, status, created_at FROM customer_inquiries WHERE is_archived = 1 ORDER BY created_at DESC, inquiry_id DESC");
+        $items = [];
+        while ($row = $result->fetch_assoc()) $items[] = ['id' => 'INQ-' . (int)$row['inquiry_id'], 'recordId' => (int)$row['inquiry_id'], 'customerId' => 'CUST-' . (int)$row['cust_id'], 'customer' => (string)$row['customer_name'], 'email' => (string)$row['customer_email'], 'message' => (string)$row['message'], 'reply' => (string)($row['reply'] ?? ''), 'date' => date('M d, Y', strtotime((string)$row['created_at'])), 'status' => (string)$row['status']];
+        return $items;
+    }
+    if ($kind === 'menu') {
+        $archive = archiveColumn(columns($conn, 'menu_items'));
+        $stmt = $conn->prepare("SELECT mi.menu_item_id, mi.item_name, mi.description, mt.menu_type_name, mi.est_prep_in_min, mi.price FROM menu_items mi JOIN menu_types mt ON mt.menu_type_id = mi.menu_type_id WHERE mi.`{$archive}` = 1 ORDER BY mi.menu_type_id, mi.menu_item_id");
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $items = [];
+        while ($row = $result->fetch_assoc()) {
+            $items[] = ['id' => (int)$row['menu_item_id'], 'name' => (string)$row['item_name'], 'description' => (string)($row['description'] ?? ''), 'category' => (string)$row['menu_type_name'], 'prepMinutes' => (int)$row['est_prep_in_min'], 'price' => (float)$row['price']];
+        }
+        return $items;
+    }
+    if ($kind === 'staff') {
+        $archive = archiveColumn(columns($conn, 'internal_users'));
+        $stmt = $conn->prepare("SELECT iu.user_id, iu.fullname, iu.email, iu.phone_num, ir.role_name FROM internal_users iu JOIN internal_roles ir ON ir.role_id = iu.role_id WHERE iu.`{$archive}` = 1 ORDER BY iu.user_id");
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $accounts = [];
+        while ($row = $result->fetch_assoc()) {
+            $accounts[] = ['id' => (int)$row['user_id'], 'fullname' => (string)$row['fullname'], 'email' => (string)$row['email'], 'phone' => (string)$row['phone_num'], 'role' => ucfirst(strtolower((string)$row['role_name']))];
+        }
+        return $accounts;
+    }
+    if ($kind === 'customers') {
+        $archive = archiveColumn(columns($conn, 'customer_accounts'));
+        $stmt = $conn->prepare("SELECT ca.acc_id, ca.cust_id, ca.username, c.fullname, c.email, c.phone_num FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE ca.`{$archive}` = 1 ORDER BY ca.acc_id");
+        $stmt->execute();
+        $result = $stmt->get_result();
+        $customers = [];
+        while ($row = $result->fetch_assoc()) {
+            $customers[] = ['id' => (int)$row['acc_id'], 'customerId' => (int)$row['cust_id'], 'name' => (string)$row['fullname'], 'email' => (string)$row['email'], 'phone' => (string)$row['phone_num'], 'username' => (string)$row['username']];
+        }
+        return $customers;
+    }
+    throw new InvalidArgumentException('Choose a valid archive type.');
 }
 
 try {
     $conn = getDB();
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        if (isset($_GET['archives'])) {
+            $kind = (string)$_GET['archives'];
+            $items = archivedRecords($conn, $kind);
+            $conn->close();
+            respond(['success' => true, 'items' => $items]);
+        }
         $data = listRecords($conn);
         $conn->close();
         respond(['success' => true, 'csrfToken' => csrfToken()] + $data);
@@ -152,6 +271,7 @@ try {
         $conn->close();
         respond(['success' => false, 'error' => 'Invalid request.'], 400);
     }
+
     if (!verifyCsrfToken((string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
         $conn->close();
         respond(['success' => false, 'error' => 'This request has expired. Reload the manager page and try again.'], 403);
@@ -161,17 +281,134 @@ try {
     $kind = (string)($input['kind'] ?? '');
     $id = filter_var($input['id'] ?? null, FILTER_VALIDATE_INT);
 
-    if ($action === 'delete' && in_array($kind, ['table', 'menu'], true) && $id !== false && $id > 0) {
-        $tableName = $kind === 'table' ? 'tables' : 'menu_items';
-        $idColumn = $kind === 'table' ? 'table_id' : 'menu_item_id';
-        $archive = archiveColumn(columns($conn, $tableName));
-        $stmt = $conn->prepare("UPDATE `{$tableName}` SET `{$archive}` = 1 WHERE `{$idColumn}` = ? AND `{$archive}` = 0");
+    if (in_array($action, ['archive', 'restore'], true) && $kind === 'inquiries' && $id !== false && $id > 0) {
+        $archived = (int)($action === 'archive');
+        $stmt = $conn->prepare('UPDATE customer_inquiries SET is_archived = ?, archived_datetime = ' . ($archived ? 'NOW()' : 'NULL') . ' WHERE inquiry_id = ? AND is_archived = ?');
+        $expected = (int)!$archived;
+        $stmt->bind_param('iii', $archived, $id, $expected);
+        $stmt->execute();
+        $updated = $stmt->affected_rows === 1;
+        $conn->close();
+        respond(['success' => $updated], $updated ? 200 : 404);
+    }
+
+    if ($action === 'reply' && $kind === 'inquiries' && $id !== false && $id > 0) {
+        $reply = trim((string)($input['reply'] ?? ''));
+        if ($reply === '' || mb_strlen($reply) > 5000) {
+            $conn->close();
+            respond(['success' => false, 'error' => 'Enter a reply of up to 5,000 characters.'], 400);
+        }
+        $stmt = $conn->prepare("UPDATE customer_inquiries SET reply = ?, status = 'Replied', replied_at = NOW() WHERE inquiry_id = ? AND is_archived = 0");
+        $stmt->bind_param('si', $reply, $id);
+        $stmt->execute();
+        $updated = $stmt->affected_rows === 1;
+        $conn->close();
+        respond(['success' => $updated], $updated ? 200 : 404);
+    }
+
+    if ($action === 'delete' && $kind === 'table' && $id !== false && $id > 0) {
+        $check = $conn->prepare('SELECT reservation_id FROM reservations WHERE table_id = ? LIMIT 1');
+        $check->bind_param('i', $id);
+        $check->execute();
+        if ($check->get_result()->fetch_assoc()) {
+            $conn->close();
+            respond(['success' => false, 'error' => 'This table has reservation history and cannot be deleted.'], 409);
+        }
+        $stmt = $conn->prepare('DELETE FROM `tables` WHERE table_id = ?');
         $stmt->bind_param('i', $id);
+        $stmt->execute();
+        $deleted = $stmt->affected_rows === 1;
+        $conn->close();
+        respond(['success' => $deleted, 'error' => $deleted ? null : 'The table was not found.'], $deleted ? 200 : 404);
+    }
+
+    if (in_array($action, ['archive', 'restore'], true) && in_array($kind, ['menu', 'staff', 'customers', 'table'], true) && $id !== false && $id > 0) {
+        $tableName = ['menu' => 'menu_items', 'staff' => 'internal_users', 'customers' => 'customer_accounts', 'table' => 'tables'][$kind];
+        $idColumn = ['menu' => 'menu_item_id', 'staff' => 'user_id', 'customers' => 'acc_id', 'table' => 'table_id'][$kind];
+        $archive = archiveColumn(columns($conn, $tableName));
+        $archiving = $action !== 'restore';
+        if ($kind === 'staff' && $archiving && $id === (int)($_SESSION['user_id'] ?? 0)) {
+            $conn->close();
+            respond(['success' => false, 'error' => 'You cannot archive the account currently in use.'], 409);
+        }
+        $targetValue = (int)$archiving;
+        $expectedValue = (int)!$archiving;
+        $archiveFields = columns($conn, $tableName);
+        $archivedAtField = in_array('archived_datetime', $archiveFields, true) ? 'archived_datetime' : (in_array('archived_at', $archiveFields, true) ? 'archived_at' : null);
+        $timestampChange = $archivedAtField ? ", `{$archivedAtField}` = " . ($archiving ? 'NOW()' : 'NULL') : '';
+        $stmt = $conn->prepare("UPDATE `{$tableName}` SET `{$archive}` = ?{$timestampChange} WHERE `{$idColumn}` = ? AND `{$archive}` = ?");
+        $stmt->bind_param('iii', $targetValue, $id, $expectedValue);
         $stmt->execute();
         if ($stmt->affected_rows !== 1) {
             $conn->close();
-            respond(['success' => false, 'error' => 'The record was not found or was already archived.'], 404);
+            respond(['success' => false, 'error' => 'The record was not found or is already in that archive state.'], 404);
         }
+        $conn->close();
+        respond(['success' => true]);
+    }
+
+    if ($action === 'save' && $kind === 'account') {
+        $accountId = filter_var($input['id'] ?? 0, FILTER_VALIDATE_INT);
+        $fullname = trim((string)($input['fullname'] ?? ''));
+        $email = trim((string)($input['email'] ?? ''));
+        $role = trim((string)($input['role'] ?? 'Staff'));
+        $status = trim((string)($input['status'] ?? 'Active'));
+        $phone = preg_replace('/\D+/', '', (string)($input['phone'] ?? ''));
+        $password = (string)($input['password'] ?? '');
+        if ($accountId === false || $accountId < 0 || $fullname === '' || mb_strlen($fullname) > 255 || !filter_var($email, FILTER_VALIDATE_EMAIL)
+            || !preg_match('/^[0-9]{10,11}$/', $phone) || !in_array($role, ['Manager', 'Staff'], true) || !in_array($status, ['Active', 'Inactive'], true)
+            || ($accountId === 0 && (strlen($password) < 8 || strlen($password) > 72))
+            || ($accountId > 0 && $password !== '' && (strlen($password) < 8 || strlen($password) > 72))) {
+            $conn->close();
+            respond(['success' => false, 'error' => 'Enter valid account details. Phone numbers need 10 or 11 digits and passwords need 8–72 characters.'], 400);
+        }
+        $roleName = strtolower($role);
+        $roleStmt = $conn->prepare('SELECT role_id FROM internal_roles WHERE LOWER(role_name) = ? LIMIT 1');
+        $roleStmt->bind_param('s', $roleName);
+        $roleStmt->execute();
+        $roleRow = $roleStmt->get_result()->fetch_assoc();
+        if (!$roleRow) {
+            $conn->close();
+            respond(['success' => false, 'error' => 'The selected account role is unavailable.'], 400);
+        }
+        $roleId = (int)$roleRow['role_id'];
+        $accountArchive = archiveColumn(columns($conn, 'internal_users'));
+        $duplicate = $conn->prepare("SELECT user_id FROM internal_users WHERE (LOWER(email) = LOWER(?) OR phone_num = ?) AND user_id <> ? AND `{$accountArchive}` = 0 LIMIT 1");
+        $duplicate->bind_param('ssi', $email, $phone, $accountId);
+        $duplicate->execute();
+        if ($duplicate->get_result()->fetch_assoc()) {
+            $conn->close();
+            respond(['success' => false, 'error' => 'That email is already used by an active account.'], 409);
+        }
+        $present = (int)($status === 'Active');
+        if ($accountId > 0) {
+            if ($password !== '') {
+                if ($accountId !== (int)($_SESSION['user_id'] ?? 0)) {
+                    $conn->close();
+                    respond(['success' => false, 'error' => 'Managers can change their own password from the profile page.'], 403);
+                }
+                $currentPassword = (string)($input['currentPassword'] ?? '');
+                $check = $conn->prepare("SELECT password_hash FROM internal_users WHERE user_id = ? AND `{$accountArchive}` = 0 LIMIT 1");
+                $check->bind_param('i', $accountId);
+                $check->execute();
+                $account = $check->get_result()->fetch_assoc();
+                if (!$account || !password_verify($currentPassword, (string)$account['password_hash'])) {
+                    $conn->close();
+                    respond(['success' => false, 'error' => 'Enter your current password to change it.'], 403);
+                }
+                $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+                $stmt = $conn->prepare("UPDATE internal_users SET role_id = ?, fullname = ?, email = ?, phone_num = ?, is_present = ?, password_hash = ? WHERE user_id = ? AND `{$accountArchive}` = 0");
+                $stmt->bind_param('isssisi', $roleId, $fullname, $email, $phone, $present, $passwordHash, $accountId);
+            } else {
+                $stmt = $conn->prepare("UPDATE internal_users SET role_id = ?, fullname = ?, email = ?, phone_num = ?, is_present = ? WHERE user_id = ? AND `{$accountArchive}` = 0");
+                $stmt->bind_param('isssii', $roleId, $fullname, $email, $phone, $present, $accountId);
+            }
+        } else {
+            $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+            $stmt = $conn->prepare("INSERT INTO internal_users (role_id, fullname, is_present, email, phone_num, password_hash, creation_datetime, `{$accountArchive}`) VALUES (?, ?, ?, ?, ?, ?, NOW(), 0)");
+            $stmt->bind_param('isisss', $roleId, $fullname, $present, $email, $phone, $passwordHash);
+        }
+        $stmt->execute();
         $conn->close();
         respond(['success' => true]);
     }
@@ -185,7 +422,7 @@ try {
         $status = trim((string)($input['status'] ?? 'Available'));
         if ($tableId === false || $tableId < 0 || $typeId === false || $typeId < 1 || $minimum === false || $maximum === false
             || $minimum < 1 || $maximum < $minimum || $maximum > 20 || $code === '' || mb_strlen($code) > 30
-            || !in_array($status, ['Available', 'Reserved', 'Occupied', 'Under Maintenance'], true)) {
+            || !in_array($status, ['Available', 'Reserved', 'Occupied', 'Clean-up'], true)) {
             $conn->close();
             respond(['success' => false, 'error' => 'Enter valid room or table details.'], 400);
         }

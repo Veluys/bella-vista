@@ -1,17 +1,13 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 
-$error = (string)($_SESSION['flash_message'] ?? '');
-unset($_SESSION['flash_message']);
+$error = isset($_GET['registered']) ? 'Your account was created. Please sign in.' : '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $identifier = trim((string)($_POST['email'] ?? ''));
     $password = (string)($_POST['password'] ?? '');
-    $csrf = (string)($_POST['csrf_token'] ?? '');
-    if (!verifyCsrfToken($csrf)) {
-        $error = 'This form has expired. Please reload the page and try again.';
-    } elseif ($identifier !== '' && $password !== '') {
+    if ($identifier !== '' && $password !== '') {
         $conn = getDB();
-        $stmt = $conn->prepare("SELECT ca.acc_id AS account_id, ca.cust_id AS subject_id, ca.password_hash, c.fullname, 'customer' AS role FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE (ca.username = ? OR c.email = ?) AND ca.is_archived = 0 LIMIT 1");
+        $stmt = $conn->prepare("SELECT ca.acc_id AS account_id, ca.cust_id AS subject_id, ca.password_hash, c.fullname, 'customer' AS role FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE (BINARY ca.username = BINARY ? OR c.email = ?) AND ca.is_archived = 0 LIMIT 1");
         $stmt->bind_param('ss', $identifier, $identifier);
         $stmt->execute();
         $account = $stmt->get_result()->fetch_assoc();
@@ -23,26 +19,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $account = $stmt->get_result()->fetch_assoc();
         }
 
+        $conn->close();
         $validPassword = false;
-        $legacyHash = false;
         if ($account) {
             $storedHash = (string)$account['password_hash'];
-            $legacyHash = (bool)preg_match('/^[a-f0-9]{64}$/i', $storedHash)
-                && hash_equals(strtolower($storedHash), hash('sha256', $password));
-            $validPassword = password_verify($password, $storedHash) || $legacyHash;
-            if ($validPassword && $legacyHash) {
-                $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-                if ($account['role'] === 'customer') {
-                    $upgrade = $conn->prepare('UPDATE customer_accounts SET password_hash = ? WHERE acc_id = ? AND is_archived = 0');
-                } else {
-                    $upgrade = $conn->prepare('UPDATE internal_users SET password_hash = ? WHERE user_id = ? AND is_archived = 0');
-                }
-                $upgradeId = (int)$account['account_id'];
-                $upgrade->bind_param('si', $passwordHash, $upgradeId);
-                $upgrade->execute();
-            }
+            $validPassword = password_verify($password, $storedHash)
+                || (preg_match('/^[a-f0-9]{64}$/i', $storedHash) && hash_equals(strtolower($storedHash), hash('sha256', $password)));
         }
-        $conn->close();
 
         if ($validPassword && in_array($account['role'], ['customer', 'staff', 'manager'], true)) {
             session_regenerate_id(true);
@@ -50,7 +33,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user_id'] = (int)$account['subject_id'];
             $_SESSION['account_id'] = (int)$account['account_id'];
             $_SESSION['fullname'] = $account['fullname'];
-            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
             $destination = ['customer' => 'customer/home.php', 'staff' => 'staff/index.php', 'manager' => 'manager/index.php'];
             redirect($destination[$account['role']]);
         }
@@ -70,10 +52,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/home.css?v=10">
-  <link rel="stylesheet" href="css/signin.css?v=3">
-  <link rel="stylesheet" href="css/site-layout.css?v=4">
+  <link rel="stylesheet" href="css/signin.css?v=15">
+  <link rel="stylesheet" href="css/site-layout.css?v=11">
+  <link rel="stylesheet" href="css/auth-fit.css?v=2">
 </head>
-<body class="public-site">
+<body class="public-site signin-site">
   <main class="landing auth-page" id="home">
     <div class="shade" aria-hidden="true"></div>
 
@@ -96,12 +79,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <p class="tagline">A Luxurious Taste of Nature.</p>
     </section>
 
-    <section class="auth-panel" aria-labelledby="signin-heading">
+    <section class="auth-panel signin-panel" aria-labelledby="signin-heading">
       <h2 id="signin-heading">Sign in</h2>
+      <p class="auth-intro">Sign in to manage your reservations.</p>
       <form class="auth-form" id="signin-form" method="post">
-        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
         <label for="email">Email or username</label>
-        <input id="email" name="email" type="text" placeholder="Enter your email or username" autocomplete="username" required>
+        <input id="email" name="email" type="text" pattern="[A-Za-z0-9._-]{3,255}|[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}" data-validation-message="Enter a valid username or email address." placeholder="Enter your email or username" autocomplete="username" title="Enter a username or a valid email address, such as name@example.com." required>
 
         <label for="password">Password</label>
         <div class="password-field">
@@ -118,13 +101,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <button class="auth-submit" type="submit">Sign in</button>
         <p class="form-message" id="form-message" aria-live="polite"><?= h($error) ?></p>
       </form>
-      <div class="signup-prompt">
-        <span>don't have an account?</span>
-        <a class="signup-button" href="signup.php">Sign Up</a>
+      <div class="signin-actions">
+        <div class="signup-prompt forgot-prompt">
+          <span>Forgot your password?</span>
+          <a class="signup-button" href="customer/reset-password.php">Reset password</a>
+        </div>
+        <div class="signup-prompt account-prompt">
+          <span>Don't have an account?</span>
+          <a class="signup-button" href="signup.php">Sign up</a>
+        </div>
       </div>
-      <div class="signup-prompt"><span>To change your password, sign in first.</span></div>
     </section>
   </main>
+  <script src="js/form-validation.js?v=2" charset="utf-8" defer></script>
   <script src="js/signin.js?v=3" charset="utf-8" defer></script>
 </body>
 </html>

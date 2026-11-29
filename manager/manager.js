@@ -1,5 +1,4 @@
 (() => {
-  let managerCsrfToken = '';
   const orderSteps = ['Pending', 'Preparing', 'Ready', 'Served'];
   let orders = [
     { id: 'ORD-104', status: 'Pending', table: 'S1', customer: 'Melissa Mungcayo', time: '10:15 AM', items: [['Crispy Pata', 1, 280], ['Iced Tea', 2, 90], ['Garlic Rice', 2, 45], ['Caesar Salad', 1, 210], ['Mango Graham Float', 1, 150], ['Sinigang na Hipon', 1, 340]], total: 1250 },
@@ -14,45 +13,80 @@
     { id: 'ORD-113', status: 'Served', statusHistory: ['Pending', 'Preparing', 'Ready'], table: 'VIP2', customer: 'Walk-in', time: '9:42 AM', items: [['Beef Kare-Kare', 1, 380], ['Steamed Rice', 2, 40]], total: 460 },
     { id: 'ORD-114', status: 'Served', statusHistory: ['Pending', 'Preparing', 'Ready'], table: 'F1', customer: 'Love Morales', time: '9:50 AM', items: [['Halo-Halo Cheesecake', 2, 180], ['Coffee Jelly', 1, 120]], total: 480 }
   ];
-  let menuItems = [];
-  let menuTypes = [];
-  let tableTypes = [];
-  let staffAccounts = [
-    { id: 'MAN-001', fullname: 'Maria Santos', email: 'maria.santos@example.com', role: 'Manager', status: 'Active' },
-    { id: 'MAN-002', fullname: 'Juan Reyes', email: 'juan.reyes@example.com', role: 'Manager', status: 'Inactive' },
-    { id: 'STA-001', fullname: 'Ana Cruz', email: 'ana.cruz@example.com', role: 'Staff', status: 'Active' },
-    { id: 'STA-002', fullname: 'Paolo Garcia', email: 'paolo.garcia@example.com', role: 'Staff', status: 'Inactive' },
-    { id: 'STA-003', fullname: 'Luis Mendoza', email: 'luis.mendoza@example.com', role: 'Staff', status: 'Inactive' },
-    { id: 'STA-004', fullname: 'Bea Ramos', email: 'bea.ramos@example.com', role: 'Staff', status: 'Active' }
-  ];
-  let customers = [
-    { id: 'CUST-1042', name: 'Ava Morales', email: 'ava.m@example.com', phone: '+63 •••• 8291', status: 'Active', logs: [{ date: 'Mar 10, 2026', table: 'VIP1', guests: 12 }, { date: 'Feb 24, 2026', table: 'F1', guests: 5 }, { date: 'Feb 02, 2026', table: 'S3', guests: 2 }] },
-    { id: 'CUST-1048', name: 'Noah Santos', email: 'noah.s@example.com', phone: '+63 •••• 1187', status: 'Active', logs: [{ date: 'Mar 08, 2026', table: 'S2', guests: 4 }] },
-    { id: 'CUST-1051', name: 'Luna Reyes', email: 'luna.r@example.com', phone: '+63 •••• 4420', status: 'Banned', logs: [{ date: 'Mar 05, 2026', table: 'F3', guests: 5 }, { date: 'Feb 27, 2026', table: 'S1', guests: 2 }, { date: 'Feb 19, 2026', table: 'F2', guests: 8 }, { date: 'Feb 12, 2026', table: 'S3', guests: 3 }, { date: 'Feb 01, 2026', table: 'F1', guests: 6 }] },
-    { id: 'CUST-1056', name: 'Mia Cruz', email: 'mia.c@example.com', phone: '+63 •••• 7734', status: 'Active', logs: [{ date: 'Mar 04, 2026', table: 'S1', guests: 2 }, { date: 'Feb 18, 2026', table: 'F1', guests: 6 }] },
-    { id: 'CUST-1060', name: 'Ethan Tan', email: 'ethan.t@example.com', phone: '+63 •••• 9902', status: 'Active', logs: [] }
-  ];
-  let inquiries = [
-    { id: 'INQ-2041', customerId: 'CUST-1042', customer: 'Ava Morales', message: 'Need a private room for 12 guests on Sat, 6 PM. Can you confirm availability?', date: 'Mar 12, 2026', status: 'New' },
-    { id: 'INQ-2045', customerId: 'CUST-1048', customer: 'Noah Santos', message: 'Can I change my reservation from 2 people to 4 people? Please let me know if there is an additional fee.', date: 'Mar 11, 2026', status: 'Pending' },
-    { id: 'INQ-2049', customerId: 'CUST-1051', customer: 'Luna Reyes', message: 'I would like to request a birthday cake and a special menu for our group. Can you send options and pricing?', date: 'Mar 10, 2026', status: 'Replied' },
-    { id: 'INQ-2052', customerId: 'CUST-1056', customer: 'Mia Cruz', message: 'Do you have a vegetarian menu available for dinner service? Please share the options.', date: 'Mar 09, 2026', status: 'New' },
-    { id: 'INQ-2056', customerId: 'CUST-1060', customer: 'Ethan Tan', message: 'I missed the confirmation email for my reservation. Can you resend it or confirm the booking details?', date: 'Mar 08, 2026', status: 'Pending' }
-  ];
-  let tables = [];
+  const mockRecords = window.MANAGER_MOCK_RECORDS || { tables: [], tableTypes: [], menuItems: [], menuTypes: [], staffAccounts: [] };
+  const managerTableBookingMocks = {
+    S1: [{ customer: 'Melissa Mungcayo', guests: 3, schedule: '12:00 PM - 2:00 PM' }, { customer: 'Julija J.', guests: 2, schedule: '8:00 PM - 10:00 PM' }],
+    S3: [{ customer: 'JM De Guzman', guests: 2, schedule: '10:00 AM - 12:00 PM' }, { customer: 'Oliver Marquez', guests: 3, schedule: '12:00 PM - 2:00 PM' }],
+    S4: [{ customer: 'Margo Mercado', guests: 2, schedule: '10:00 AM - 12:00 PM' }, { customer: 'Ashley Co', guests: 3, schedule: '2:00 PM - 4:00 PM' }, { customer: 'Antonio Luna', guests: 4, schedule: '6:00 PM - 10:00 PM' }],
+    F1: [{ customer: 'Kate Gonzales', guests: 5, schedule: '10:00 AM - 1:00 PM' }, { customer: 'Love Morales', guests: 6, schedule: '8:00 PM - 10:00 PM' }],
+    VIP1: [{ customer: 'Oscar Vargas', guests: 15, schedule: '3:00 PM - 6:00 PM' }, { customer: 'Ma. Faith Fudo', guests: 10, schedule: '8:00 PM - 10:00 PM' }]
+  };
+  const managerTableStatusMocks = { S1: 'Reserved', S2: 'Available', S3: 'Occupied', S4: 'Occupied', F1: 'Reserved', F2: 'Available', F3: 'Available', VIP1: 'Reserved', VIP2: 'Available' };
+  let menuItems = mockRecords.menuItems.map((item) => ({ ...item }));
+  const menuPhotoOverrides = new Map();
+  let menuTypes = mockRecords.menuTypes.map((item) => ({ ...item }));
+  let menuPage = 1;
+  const menuPageSize = 5;
+  let activeMenuCategory = 'all';
+  let activeMenuSearch = '';
+  let activeMenuAvailability = 'all';
+  let tableTypes = mockRecords.tableTypes.map((item) => ({ ...item }));
+  let staffAccounts = mockRecords.staffAccounts.map((item) => ({ ...item, phone: item.phone || '—' }));
+  let usingMockMenu = true;
+  let usingMockTables = true;
+  let usingMockStaff = true;
+  let customers = [];
+  let customerSearch = '';
+  let customerStatusFilter = 'all';
+  let inquirySearch = '';
+  let inquiryStatusFilter = 'all';
+  let archivedCustomerAccounts = [];
+  let archivedInquiries = [];
+  let inquiries = [];
+  let tables = mockRecords.tables.map((item) => ({ ...item, occupants: (item.occupants || []).map((occupant) => ({ ...occupant })) }));
   let editingId = null;
   let editingStaffId = null;
   let editingMenuId = null;
+  let editingMenuOriginalName = '';
+  let activeMenuPhotoPreview = '';
+  let menuPhotoChanged = false;
   let activeInquiryId = null;
   let pendingDelete = null;
+  let archivedOrders = [];
+  const frontendArchivedRecords = { menu: [], staff: [], tables: [] };
+  const frontendRestoredIds = { menu: new Set(), staff: new Set(), tables: new Set() };
+  let archivedReservations = [];
   let activeOrderFilter = null;
+  let activeTableFilters = { type: 'all', status: 'all', capacity: 'all' };
   let selectedOrderId = null;
+  let activeArchiveKind = 'menu';
+  let reservationCustomerNames = new Map();
+  let reservationCustomerProfiles = new Map();
+  let reservationEditDraftItems = [];
+  let reservationConfirmationReturnToDetails = true;
+  let reservationArchiveReturnToDetails = false;
+  let renderedTableReservations = [];
+  let activeTableReservation = null;
+  let reservationConfirmationAction = 'cancel';
+  let activeStatusTableId = null;
+  const tableStatusOverrides = new Map();
 
   const statusClass = (status) => ({
-    Available: 'available', Reserved: 'reserved', Occupied: 'occupied', 'Under Maintenance': 'maintenance'
+    Available: 'available', Reserved: 'reserved', Occupied: 'occupied', 'Clean-up': 'cleanup'
   }[status] || 'available');
+  const reservationStatusClass = (status) => ({ Pending: 'pending', Confirmed: 'available', Completed: 'completed', Cancelled: 'cancelled', Rejected: 'rejected', 'No-Show': 'cancelled' }[status] || 'pending');
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+  const writeReservationRowStatus = (row, status) => {
+    if (!row?.cells[6]) return;
+    const className = { Pending: 'pending', Confirmed: 'confirmed', Completed: 'completed', Cancelled: 'cancelled', Rejected: 'rejected', 'No-Show': 'no-show' }[status] || 'pending';
+    row.cells[6].innerHTML = `<span class="reservation-status ${className}">${escapeHtml(status)}</span>`;
+  };
   const availability = document.getElementById('availability-grid');
+  const tableFilterForm = document.getElementById('table-availability-filters');
+  const tableFilterType = document.getElementById('table-filter-type');
+  const tableFilterStatus = document.getElementById('table-filter-status');
+  const tableFilterCapacity = document.getElementById('table-filter-capacity');
+  const reservationFilterForm = document.getElementById('reservation-filters');
   const rows = document.getElementById('table-management-rows');
   const metrics = document.getElementById('table-metrics');
   const dialog = document.getElementById('table-edit-dialog');
@@ -70,22 +104,49 @@
   const inquiryRows = document.getElementById('inquiry-rows');
   const customerDialog = document.getElementById('customer-detail-dialog');
   const inquiryReplyForm = document.getElementById('inquiry-reply-form');
+  const inquiryDialogTabs = document.getElementById('inquiry-dialog-tabs');
+  const customerDialogBody = document.getElementById('customer-dialog-body');
+  const customerDialogBack = document.getElementById('customer-dialog-back');
+  const customerDialogReplyAction = document.getElementById('customer-dialog-reply-action');
+  const customerDialogSendReply = document.getElementById('customer-dialog-send-reply');
   const menuRows = document.getElementById('manager-menu-rows');
+  const menuPagination = document.getElementById('manager-menu-pagination');
+  const menuFilterForm = document.getElementById('menu-filters');
+  const menuCategoryFilters = document.getElementById('menu-category-filters');
   const menuDialog = document.getElementById('menu-edit-dialog');
   const menuForm = document.getElementById('menu-edit-form');
+  const menuPhotoInput = document.getElementById('menu-photo-input');
+  const menuPhotoPreviewImage = document.getElementById('menu-photo-preview-image');
+  const menuPhotoPlaceholder = document.getElementById('menu-photo-placeholder');
+  const menuPhotoChooseButton = document.getElementById('menu-photo-choose');
+  const menuPhotoRemoveButton = document.getElementById('menu-photo-remove');
   const orderDialog = document.getElementById('order-detail-dialog');
   const orderDetailCard = document.getElementById('order-detail-card');
+  const orderArchivesDialog = document.getElementById('order-archives-dialog');
+  const orderArchivesRows = document.getElementById('order-archives-rows');
+  const reservationArchivesDialog = document.getElementById('reservation-archives-dialog');
+  const reservationArchivesRows = document.getElementById('reservation-archives-rows');
+  const inquiryArchivesDialog = document.getElementById('inquiry-archives-dialog');
+  const inquiryArchivesRows = document.getElementById('inquiry-archives-rows');
+  const reservationRows = document.querySelector('.reservations-table tbody');
+  const tableReservationDetailDialog = document.getElementById('table-reservation-detail-dialog');
+  const tableReservationsDialog = document.getElementById('table-reservations-dialog');
+  const tableStatusDialog = document.getElementById('table-status-dialog');
+  const tableReservationEditDialog = document.getElementById('table-reservation-edit-dialog');
+  const tableReservationEditForm = document.getElementById('table-reservation-edit-form');
+  const reservationCancelDialog = document.getElementById('reservation-cancel-dialog');
   const deleteDialog = document.getElementById('delete-confirm-dialog');
+
+  let recordsCsrfToken = '';
 
   async function recordsRequest(payload) {
     const response = await fetch('records.php', {
       method: payload ? 'POST' : 'GET',
-      headers: payload
-        ? { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': managerCsrfToken }
-        : { Accept: 'application/json' },
+      headers: payload ? { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': recordsCsrfToken } : { Accept: 'application/json' },
       body: payload ? JSON.stringify(payload) : undefined,
     });
     const result = await response.json();
+    if (result.csrfToken) recordsCsrfToken = result.csrfToken;
     if (!response.ok || !result.success) throw new Error(result.error || 'The records could not be loaded.');
     return result;
   }
@@ -94,6 +155,9 @@
     typeInput.innerHTML = tableTypes.map((type) => `<option value="${type.id}">${escapeHtml(type.name)}</option>`).join('');
     if (selectedId !== undefined) typeInput.value = String(selectedId);
     typeInput.dispatchEvent(new Event('change'));
+    const currentFilter = tableFilterType.value || activeTableFilters.type;
+    tableFilterType.innerHTML = '<option value="all">Room type: All</option>' + tableTypes.map((type) => `<option value="${escapeHtml(type.name)}">${escapeHtml(type.name)}</option>`).join('');
+    tableFilterType.value = tableTypes.some((type) => type.name === currentFilter) ? currentFilter : 'all';
   }
 
   function setMenuTypeOptions(selectedId) {
@@ -102,38 +166,235 @@
     if (selectedId !== undefined) select.value = String(selectedId);
   }
 
+  function normalizedMenuPhotoKey(name) {
+    return String(name || '').trim().toLocaleLowerCase();
+  }
+
+  function setMenuPhotoPreview(source) {
+    activeMenuPhotoPreview = source || '';
+    menuPhotoPreviewImage.src = activeMenuPhotoPreview;
+    menuPhotoPreviewImage.hidden = !activeMenuPhotoPreview;
+    menuPhotoPlaceholder.hidden = Boolean(activeMenuPhotoPreview);
+    menuPhotoRemoveButton.hidden = !activeMenuPhotoPreview;
+    menuPhotoChooseButton.textContent = editingMenuId ? 'Change photo' : 'Add photo';
+  }
+
+  function dishPhotoSource(item) {
+    const key = normalizedMenuPhotoKey(item.name);
+    if (menuPhotoOverrides.has(key)) return menuPhotoOverrides.get(key) || '';
+    return item.photoPreview || item.imageUrl || item.image || item.photoUrl || item.photo || `../assets/menu-items/dish-${Number(item.id)}.png?v=hd-20261124`;
+  }
+
+  function syncMockActionControls() {
+    // Room/table dialogs are frontend previews: let managers open them even
+    // when the backend records endpoint is unavailable.
+    document.getElementById('add-table-button').disabled = false;
+    // Keep menu dialogs available in preview mode; the save handler still
+    // prevents writes when the list is backed by fallback records.
+    document.getElementById('add-menu-item-button').disabled = false;
+    // Staff account forms remain openable in the frontend preview, even when
+    // the records endpoint is unavailable. The save handler still blocks writes.
+    document.getElementById('add-staff-button').disabled = false;
+    rows?.querySelectorAll('[data-edit]').forEach((button) => { button.disabled = false; });
+    // Keep Delete clickable in preview mode so the confirmation is still shown;
+    // confirmDelete will avoid sending a write when only fallback rows are loaded.
+    rows?.querySelectorAll('[data-delete]').forEach((button) => { button.disabled = false; });
+    rows?.querySelectorAll('[data-table-archive]').forEach((button) => { button.disabled = false; });
+    menuRows?.querySelectorAll('[data-menu-edit]').forEach((button) => { button.disabled = false; });
+    menuRows?.querySelectorAll('[data-menu-archive]').forEach((button) => { button.disabled = false; });
+    staffRows?.querySelectorAll('[data-staff-edit]').forEach((button) => { button.disabled = false; });
+    staffRows?.querySelectorAll('[data-staff-archive]').forEach((button) => { button.disabled = false; });
+  }
+
   async function loadManagerRecords() {
     try {
       const result = await recordsRequest();
-      managerCsrfToken = String(result.csrfToken || '');
-      tables = result.tables;
-      tableTypes = result.tableTypes;
-      menuItems = result.menuItems;
-      menuTypes = result.menuTypes;
+      const customerAccounts = Array.isArray(result.customerAccounts) ? result.customerAccounts : [];
+      inquiries = Array.isArray(result.inquiries) ? result.inquiries : [];
+      customers = customerAccounts.map((customer) => ({
+        id: customer.id,
+        archiveId: Number(customer.archiveId),
+        username: customer.username || '',
+        name: customer.name || '',
+        email: customer.email || '',
+        phone: customer.phone || '',
+        status: customer.status || 'Active',
+        logs: Array.isArray(customer.logs) ? customer.logs : [],
+      }));
+      reservationCustomerNames = new Map(customerAccounts.map((customer) => [String(customer.id).replace(/^CUST-/, ''), customer.name]));
+      reservationCustomerProfiles = new Map(customerAccounts.map((customer) => [String(customer.id).replace(/^CUST-/, ''), { name: customer.name, email: customer.email || '', phone: customer.phone || '' }]));
+      renderOrders();
+      usingMockTables = !Array.isArray(result.tables);
+      usingMockMenu = !Array.isArray(result.menuItems);
+      usingMockStaff = !Array.isArray(result.staffAccounts);
+      tables = usingMockTables ? mockRecords.tables.map((item) => ({ ...item, occupants: (item.occupants || []).map((occupant) => ({ ...occupant })) })) : result.tables;
+      tableTypes = Array.isArray(result.tableTypes) && result.tableTypes.length ? result.tableTypes : mockRecords.tableTypes.map((item) => ({ ...item }));
+      menuTypes = Array.isArray(result.menuTypes) && result.menuTypes.length ? result.menuTypes : mockRecords.menuTypes.map((item) => ({ ...item }));
+      menuItems = usingMockMenu ? mockRecords.menuItems.map((item) => ({ ...item })) : result.menuItems;
+      staffAccounts = usingMockStaff ? mockRecords.staffAccounts.map((item) => ({ ...item, phone: item.phone || '—' })) : result.staffAccounts.map((item) => ({ ...item, phone: item.phone || '—' }));
       setTableTypeOptions(tableTypes[0]?.id);
       setMenuTypeOptions(menuTypes[0]?.id);
       render();
       renderMenu();
+      renderStaff();
+      renderCustomers();
+      syncMockActionControls();
     } catch (error) {
-      rows.innerHTML = `<tr><td colspan="5">${escapeHtml(error.message)}</td></tr>`;
-      menuRows.innerHTML = `<tr><td colspan="8">${escapeHtml(error.message)}</td></tr>`;
-      document.getElementById('menu-summary').textContent = '';
+      customers = [];
+      reservationCustomerNames = new Map();
+      reservationCustomerProfiles = new Map();
+      renderOrders();
+      usingMockTables = usingMockMenu = usingMockStaff = true;
+      tables = mockRecords.tables.map((item) => ({ ...item, occupants: (item.occupants || []).map((occupant) => ({ ...occupant })) }));
+      tableTypes = mockRecords.tableTypes.map((item) => ({ ...item }));
+      menuTypes = mockRecords.menuTypes.map((item) => ({ ...item }));
+      menuItems = mockRecords.menuItems.map((item) => ({ ...item }));
+      staffAccounts = mockRecords.staffAccounts.map((item) => ({ ...item, phone: item.phone || '—' }));
+      setTableTypeOptions(tableTypes[0]?.id);
+      setMenuTypeOptions(menuTypes[0]?.id);
+      render();
+      renderMenu();
+      renderStaff();
+      renderCustomers();
+      syncMockActionControls();
     }
   }
 
   function requestDelete(type, id, label) {
     pendingDelete = { type, id };
-    document.getElementById('delete-confirm-title').textContent = 'Delete this item?';
-    document.getElementById('delete-confirm-message').textContent = type === 'table' || type === 'menu'
-      ? `${label} will be archived and removed from the website.`
-      : `${label} will be deleted. This action cannot be undone.`;
+    const permanent = type === 'table' || type === 'menuDelete' || type === 'customerDelete';
+    document.getElementById('delete-confirm-title').textContent = type === 'menuDelete' ? 'Delete this dish?' : type === 'customerDelete' ? 'Delete this customer?' : permanent ? 'Delete this table?' : type === 'order' ? 'Archive this order?' : type === 'inquiryArchive' ? 'Archive this inquiry?' : type === 'tableArchive' ? 'Archive this room or table?' : type === 'reservationArchive' ? 'Archive this reservation?' : 'Archive this account or item?';
+    document.getElementById('delete-confirm-message').textContent = permanent
+      ? type === 'menuDelete' || type === 'customerDelete'
+        ? `Permanently delete ${label}? This cannot be undone.`
+        : `${label} will be permanently deleted. Tables with reservation history cannot be deleted.`
+      : `${label} will be moved to Archives and hidden from the active list. You can restore it later.`;
+    document.getElementById('confirm-delete-button').textContent = permanent ? 'Delete' : 'Archive';
     deleteDialog.showModal();
   }
 
   async function confirmDelete() {
     if (!pendingDelete) return;
     const { type, id } = pendingDelete;
-    if (type === 'table' || type === 'menu') {
+    if (type === 'reservationArchive') {
+      const source = id?.__tableReservationSource;
+      if (source?.mockRef) {
+        const sourceCode = String(source.table || '').replace(/\s+/g, '').toUpperCase();
+        managerTableBookingMocks[sourceCode] = (managerTableBookingMocks[sourceCode] || []).filter((item) => item !== source.mockRef);
+      }
+      if (source?.occupantRef && source.tableRef) {
+        source.tableRef.occupants = (source.tableRef.occupants || []).filter((person) => person !== source.occupantRef);
+      }
+      pendingDelete = null;
+      reservationArchiveReturnToDetails = false;
+      deleteDialog.close();
+      archiveReservationRow(id);
+      return;
+    }
+    if (type === 'order') {
+      const order = orders.find((item) => item.id === id);
+      if (order) {
+        archivedOrders.push(order);
+        orders = orders.filter((item) => item.id !== id);
+      }
+      pendingDelete = null;
+      deleteDialog.close();
+      renderOrders();
+      renderOrderArchives();
+      return;
+    }
+    if (type === 'customers') {
+      const button = document.getElementById('confirm-delete-button');
+      button.disabled = true;
+      try {
+        await recordsRequest({ action: 'archive', kind: 'customers', id: Number(id) });
+        pendingDelete = null;
+        deleteDialog.close();
+        await loadManagerRecords();
+        if (archiveDialog?.open && activeArchiveKind === 'customers') await loadArchives('customers');
+      } catch (error) {
+        document.getElementById('delete-confirm-message').textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
+    if (type === 'customerDelete') {
+      customers = customers.filter((item) => Number(item.archiveId) !== Number(id));
+      pendingDelete = null;
+      deleteDialog.close();
+      renderCustomers();
+      return;
+    }
+    if (type === 'inquiryArchive') {
+      const inquiry = inquiries.find((item) => item.id === id);
+      if (!inquiry) return;
+      const button = document.getElementById('confirm-delete-button');
+      button.disabled = true;
+      try {
+        await recordsRequest({ action: 'archive', kind: 'inquiries', id: Number(inquiry.recordId) });
+        pendingDelete = null;
+        deleteDialog.close();
+        await loadManagerRecords();
+        if (inquiryArchivesDialog.open) await renderInquiryArchives();
+      } catch (error) {
+        document.getElementById('delete-confirm-message').textContent = error.message;
+      } finally {
+        button.disabled = false;
+      }
+      return;
+    }
+    if (type === 'menu') {
+      const button = document.getElementById('confirm-delete-button');
+      button.disabled = true;
+      try {
+        await recordsRequest({ action: 'archive', kind: 'menu', id: Number(id) });
+        pendingDelete = null;
+        deleteDialog.close();
+        await loadManagerRecords();
+        if (archiveDialog?.open && activeArchiveKind === 'menu') await loadArchives('menu');
+      } catch (error) { document.getElementById('delete-confirm-message').textContent = error.message; }
+      finally { button.disabled = false; }
+      return;
+    }
+    if (type === 'menuDelete') {
+      menuItems = menuItems.filter((entry) => Number(entry.id) !== Number(id));
+      pendingDelete = null;
+      deleteDialog.close();
+      renderMenu();
+      return;
+    }
+    if (type === 'staff') {
+      const button = document.getElementById('confirm-delete-button');
+      button.disabled = true;
+      try {
+        await recordsRequest({ action: 'archive', kind: 'staff', id: Number(id) });
+        pendingDelete = null;
+        deleteDialog.close();
+        await loadManagerRecords();
+        if (archiveDialog?.open && activeArchiveKind === 'staff') await loadArchives('staff');
+      } catch (error) { document.getElementById('delete-confirm-message').textContent = error.message; }
+      finally { button.disabled = false; }
+      return;
+    }
+    if (type === 'tableArchive') {
+      const button = document.getElementById('confirm-delete-button');
+      button.disabled = true;
+      try {
+        await recordsRequest({ action: 'archive', kind: 'table', id: Number(id) });
+        pendingDelete = null;
+        deleteDialog.close();
+        await loadManagerRecords();
+        if (archiveDialog?.open && activeArchiveKind === 'tables') await loadArchives('tables');
+      } catch (error) { document.getElementById('delete-confirm-message').textContent = error.message; }
+      finally { button.disabled = false; }
+      return;
+    }
+    if (type === 'table' && usingMockTables) {
+      document.getElementById('delete-confirm-message').textContent = 'This room or table could not be updated. Please try again.';
+      return;
+    }
+    if (type === 'table') {
       const button = document.getElementById('confirm-delete-button');
       button.disabled = true;
       try {
@@ -150,18 +411,229 @@
     }
     pendingDelete = null;
     deleteDialog.close();
-    if (type === 'staff') {
-      staffAccounts = staffAccounts.filter((staff) => staff.id !== id);
-      renderStaff();
+  }
+
+  const archiveDialog = document.getElementById('archives-dialog');
+  const archiveHead = document.getElementById('archives-table-head');
+  const archiveRows = document.getElementById('archives-table-rows');
+  const archiveEmpty = document.getElementById('archives-empty');
+  const archiveFilterForm = document.getElementById('archives-filter-form');
+  const archiveFilterSelect = document.getElementById('archives-filter-select');
+  let activeArchiveItems = [];
+  let activeArchiveSearch = '';
+  let activeArchiveFilter = 'all';
+
+  function renderArchiveRows() {
+    const kind = activeArchiveKind;
+    const query = activeArchiveSearch.trim().toLocaleLowerCase();
+    let filteredItems = activeArchiveItems.filter((item) => {
+      const searchableText = Object.values(item).map((value) => String(value ?? '')).join(' ').toLocaleLowerCase();
+      const matchesSearch = !query || searchableText.includes(query);
+      const filterValue = kind === 'menu' ? item.category : kind === 'staff' ? item.role : kind === 'tables' ? item.type : 'all';
+      const matchesFilter = kind === 'customers' || activeArchiveFilter === 'all' || filterValue === activeArchiveFilter;
+      return matchesSearch && matchesFilter;
+    });
+    if (kind === 'customers') {
+      const sort = activeArchiveFilter || 'id-asc';
+      filteredItems.sort((a, b) => sort === 'name-asc'
+        ? a.name.localeCompare(b.name)
+        : sort === 'name-desc'
+          ? b.name.localeCompare(a.name)
+          : Number(a.id) - Number(b.id));
+    } else if (kind === 'tables') {
+      filteredItems.sort((a, b) => String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
+    } else {
+      filteredItems.sort((a, b) => Number(a.id) - Number(b.id));
+    }
+
+    const rowsMarkup = filteredItems.map((item) => {
+      const id = kind === 'staff' ? String(item.id) : Number(item.id);
+      const restore = `<button class="unarchive-button" type="button" data-unarchive="${escapeHtml(id)}" data-unarchive-kind="${kind}">Unarchive</button>`;
+      if (kind === 'menu') return `<tr><td>${escapeHtml(id)}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.description)}</td><td>${escapeHtml(item.category)}</td><td>${Number(item.prepMinutes)} min</td><td>₱${Number(item.price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td><td>${restore}</td></tr>`;
+      if (kind === 'staff') {
+        const accountId = /^\d+$/.test(id) ? `${String(item.role).toLowerCase() === 'manager' ? 'MAN' : 'STA'}-${id.padStart(3, '0')}` : id;
+        return `<tr><td>${escapeHtml(accountId)}</td><td>${escapeHtml(item.fullname)}</td><td>${escapeHtml(item.email)}</td><td>${escapeHtml(item.role)}</td><td><span class="staff-status inactive">${escapeHtml(item.status || 'Inactive')}</span></td><td>${restore}</td></tr>`;
+      }
+      if (kind === 'tables') return `<tr><td>${escapeHtml(item.code)}</td><td>${escapeHtml(item.type)}</td><td>${Number(item.min)}–${Number(item.max)} persons</td><td>${escapeHtml(item.status)}</td><td>${restore}</td></tr>`;
+      return `<tr><td>${escapeHtml('CUST-' + item.customerId)}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.email)}</td><td>${escapeHtml(item.phone)}</td><td>${escapeHtml(item.username)}</td><td>${restore}</td></tr>`;
+    }).join('');
+    archiveRows.innerHTML = rowsMarkup || (kind === 'tables'
+      ? `<tr class="tables-archives-empty"><td colspan="5"><div><h3>${activeArchiveItems.length ? 'No matching rooms or tables' : 'No archived rooms or tables yet'}</h3><p>${activeArchiveItems.length ? 'Try another search or room type.' : 'Rooms and tables you archive will appear here.'}</p></div></td></tr>`
+      : `<tr><td class="archives-no-results" colspan="${archiveHead.querySelectorAll('th').length}">No archived records match these filters.</td></tr>`);
+    const countLabel = kind === 'menu'
+      ? `${filteredItems.length} archived ${filteredItems.length === 1 ? 'dish' : 'dishes'}`
+      : kind === 'tables'
+        ? `${filteredItems.length} archived ${filteredItems.length === 1 ? 'room / table' : 'rooms / tables'}`
+        : `${filteredItems.length} archived ${filteredItems.length === 1 ? 'account' : 'accounts'}`;
+    const tablesArchivesCount = document.getElementById('tables-archives-count');
+    const generalArchivesCount = document.getElementById('archives-count');
+    generalArchivesCount.hidden = kind === 'tables';
+    tablesArchivesCount.hidden = kind !== 'tables';
+    if (kind === 'tables') tablesArchivesCount.textContent = countLabel;
+    if (kind === 'staff') {
+      const managers = filteredItems.filter((item) => String(item.role).toLowerCase() === 'manager').length;
+      generalArchivesCount.textContent = `${countLabel} · ${managers} ${managers === 1 ? 'manager' : 'managers'}`;
+    } else if (kind !== 'tables') {
+      generalArchivesCount.textContent = countLabel;
+    }
+    archiveRows.querySelectorAll('[data-unarchive]').forEach((button) => button.addEventListener('click', async () => {
+      button.disabled = true;
+      try {
+        if (button.dataset.unarchiveKind === 'customers') {
+          await recordsRequest({ action: 'restore', kind: 'customers', id: Number(button.dataset.unarchive) });
+          await loadManagerRecords();
+        } else {
+          const kind = button.dataset.unarchiveKind;
+          const id = String(button.dataset.unarchive);
+          await recordsRequest({ action: 'restore', kind: kind === 'tables' ? 'table' : kind, id: Number(id) });
+          await loadManagerRecords();
+          await loadArchives(activeArchiveKind);
+          return;
+          const localItem = frontendArchivedRecords[kind].find((item) => String(item.id) === id);
+          const item = localItem || activeArchiveItems.find((entry) => String(entry.id) === id);
+          if (item) {
+            frontendArchivedRecords[kind] = frontendArchivedRecords[kind].filter((entry) => String(entry.id) !== id);
+            frontendRestoredIds[kind].add(id);
+            const restoredItem = { ...item };
+            delete restoredItem.frontendOnly;
+            if (kind === 'menu') {
+              restoredItem.categoryId = Number(restoredItem.categoryId || menuTypes.find((type) => type.name === restoredItem.category)?.id || 0);
+              restoredItem.isAvailable = restoredItem.isAvailable !== false;
+            } else if (kind === 'staff') {
+              restoredItem.status = restoredItem.status || 'Inactive';
+              restoredItem.phone = restoredItem.phone || '—';
+            } else if (kind === 'tables') {
+              restoredItem.occupants = restoredItem.occupants || [];
+            }
+            if (kind === 'menu' && !menuItems.some((entry) => String(entry.id) === id)) {
+              menuItems.push(restoredItem);
+              renderMenu();
+            } else if (kind === 'staff' && !staffAccounts.some((entry) => String(entry.id) === id)) {
+              staffAccounts.push(restoredItem);
+              renderStaff();
+            } else if (kind === 'tables' && !tables.some((entry) => String(entry.id) === id)) {
+              tables.push(restoredItem);
+              render();
+            }
+          }
+        }
+        await loadArchives(activeArchiveKind);
+      } catch (error) {
+        button.disabled = false;
+        document.getElementById('archives-count').textContent = error.message;
+      }
+    }));
+  }
+
+  async function loadArchives(kind = activeArchiveKind) {
+    activeArchiveKind = kind;
+    const titles = {
+      menu: ['Archived dishes', 'Review archived dishes and restore them to the menu when needed.'],
+      staff: ['Archived Accounts', 'Review archived staff and manager accounts. Restore accounts when needed.'],
+      tables: ['Room and table archives', 'Review archived rooms and tables, and restore them when needed.'],
+      customers: ['Archived customer accounts', 'Review archived customer accounts and restore them when needed.']
+    };
+    archiveDialog.classList.toggle('tables-archives', kind === 'tables');
+    document.getElementById('archives-title').textContent = titles[kind][0];
+    document.getElementById('archives-description').textContent = titles[kind][1];
+    const archiveSearch = document.getElementById('archives-search');
+    archiveSearch.value = '';
+    archiveSearch.placeholder = kind === 'menu' ? 'Search archived dishes...' : kind === 'staff' ? 'Search account ID, name, or email' : kind === 'tables' ? 'Search room or table code...' : 'Search archived customers...';
+    archiveFilterForm.classList.toggle('staff-archives-filter', kind === 'staff');
+    archiveFilterForm.hidden = kind === 'tables';
+    document.getElementById('archives-filter-button').hidden = kind === 'staff';
+    activeArchiveSearch = '';
+    activeArchiveFilter = kind === 'customers' ? 'id-asc' : 'all';
+    archiveHead.innerHTML = '';
+    archiveRows.innerHTML = '<tr><td colspan="8">Loading archives…</td></tr>';
+    document.getElementById('archives-count').textContent = '';
+    archiveEmpty.hidden = true;
+    try {
+      let data;
+      if (kind === 'customers') {
+        const response = await fetch(`records.php?archives=${encodeURIComponent(kind)}`, { headers: { Accept: 'application/json' } });
+        data = await response.json();
+        if (!response.ok || !data.success) throw new Error(data.error || 'Archives could not be loaded.');
+      } else if (kind === 'tables') {
+        data = { success: true, items: frontendArchivedRecords.tables };
+      } else {
+        try {
+          const response = await fetch(`records.php?archives=${encodeURIComponent(kind)}`, { headers: { Accept: 'application/json' } });
+          data = await response.json();
+          if (!response.ok || !data.success) throw new Error(data.error || 'Archives could not be loaded.');
+        } catch (error) {
+          if (!frontendArchivedRecords[kind].length) throw error;
+          data = { success: true, items: [] };
+        }
+      }
+      const headers = {
+        menu: ['ID', 'Dish', 'Description', 'Category', 'Prep Time', 'Price', ''],
+        staff: ['Account ID', 'Full Name', 'Email', 'Role', 'Status', 'Actions'],
+        tables: ['Code', 'Type', 'Capacity', 'Status', 'Action'],
+        customers: ['Account ID', 'Customer', 'Email', 'Phone Number', 'Username', '']
+      }[kind];
+      archiveHead.innerHTML = `<tr>${headers.map((label) => `<th>${escapeHtml(label)}</th>`).join('')}</tr>`;
+      if (kind === 'menu' || kind === 'staff') {
+        const localIds = new Set(frontendArchivedRecords[kind].map((item) => String(item.id)));
+        activeArchiveItems = [
+          ...data.items.filter((item) => !frontendRestoredIds[kind].has(String(item.id)) && !localIds.has(String(item.id))),
+          ...frontendArchivedRecords[kind]
+        ];
+      } else {
+        activeArchiveItems = data.items;
+      }
+      const filterLabel = kind === 'menu' ? 'Category: All' : kind === 'staff' ? 'All roles' : kind === 'tables' ? 'Type: All' : 'Sort by: Account ID';
+      const options = kind === 'menu'
+        ? Array.from(new Set(activeArchiveItems.map((item) => item.category))).sort().map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('')
+        : kind === 'staff'
+          ? Array.from(new Set(activeArchiveItems.map((item) => item.role))).sort().map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('')
+          : kind === 'tables'
+            ? Array.from(new Set(activeArchiveItems.map((item) => item.type))).sort().map((value) => `<option value="${escapeHtml(value)}">${escapeHtml(value)}</option>`).join('')
+          : '<option value="name-asc">Name A–Z</option><option value="name-desc">Name Z–A</option>';
+      archiveFilterSelect.innerHTML = `<option value="${kind === 'customers' ? 'id-asc' : 'all'}">${filterLabel}</option>${options}`;
+      document.getElementById('back-from-archives').textContent = kind === 'tables' ? 'Close' : kind === 'staff' ? 'Back to accounts' : kind === 'customers' ? 'Back to customers' : 'Back to menu';
+      renderArchiveRows();
+    } catch (error) {
+      archiveRows.innerHTML = `<tr><td colspan="8">${escapeHtml(error.message)}</td></tr>`;
+      if (kind === 'tables') document.getElementById('tables-archives-count').textContent = error.message;
+      else document.getElementById('archives-count').textContent = error.message;
     }
   }
 
+  archiveFilterForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    activeArchiveSearch = document.getElementById('archives-search').value;
+    activeArchiveFilter = archiveFilterSelect.value;
+    renderArchiveRows();
+  });
+  document.getElementById('archives-search').addEventListener('input', (event) => {
+    if (!['staff', 'tables'].includes(activeArchiveKind)) return;
+    activeArchiveSearch = event.currentTarget.value;
+    renderArchiveRows();
+  });
+  archiveFilterSelect.addEventListener('change', () => {
+    if (!['staff', 'tables'].includes(activeArchiveKind)) return;
+    activeArchiveFilter = archiveFilterSelect.value;
+    renderArchiveRows();
+  });
+
+  document.querySelectorAll('[data-open-archives]').forEach((button) => button.addEventListener('click', () => {
+    archiveDialog.showModal();
+    void loadArchives(button.dataset.openArchives);
+  }));
+  document.getElementById('back-from-archives').addEventListener('click', () => archiveDialog.close());
+  archiveDialog.addEventListener('click', (event) => { if (event.target === archiveDialog) archiveDialog.close(); });
+
   function renderOrderCard(order) {
     const nextStatus = orderSteps[orderSteps.indexOf(order.status) + 1];
-    const action = nextStatus ? ({ Preparing: 'Start Preparing', Ready: 'Mark Ready', Served: 'Mark Served' }[nextStatus]) : 'Served';
-    const itemRows = order.items.map(([name, quantity, price]) => `<li><span>${escapeHtml(name)} × ${quantity}</span><span>₱${(quantity * price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</span></li>`).join('');
+    const action = nextStatus ? ({ Preparing: 'Mark as Preparing', Ready: 'Mark as Ready', Served: 'Mark as Served' }[nextStatus]) : 'Served';
+    const guestCounts = { 'ORD-104': 3, 'ORD-105': 5, 'ORD-106': 2, 'ORD-107': 15, 'ORD-108': 4, 'ORD-109': 8, 'ORD-110': 4, 'ORD-111': 6, 'ORD-112': 3, 'ORD-113': 15, 'ORD-114': 6 };
+    const guests = Number(order.guests || guestCounts[order.id] || 2);
+    const itemRows = order.items.map(([name, quantity, price]) => `<tr><td>${escapeHtml(name)}</td><td>${quantity}x</td><td>₱ ${Number(quantity * price).toLocaleString('en-PH')}</td></tr>`).join('');
     const undoButton = order.statusHistory?.length ? `<button class="small-button order-undo" type="button" data-undo="${escapeHtml(order.id)}">Undo</button>` : '';
-    return `<article class="order-card"><header class="order-card-header"><div><h4>${escapeHtml(order.id)}</h4><p>${escapeHtml(order.customer)}</p></div><span class="status-pill order-status ${order.status.toLowerCase()}">${escapeHtml(order.status)}</span></header><div class="order-card-body"><div class="order-card-meta"><span>Table ${escapeHtml(order.table)}</span><span>${escapeHtml(order.placedDate || 'Nov 7, 2026')} · ${escapeHtml(order.time)}</span></div><ul class="order-items">${itemRows}</ul><div class="order-card-total"><span>Order total</span><strong>₱${order.total.toLocaleString('en-PH', { minimumFractionDigits: 2 })}</strong></div></div><footer class="order-card-footer"><span class="order-card-meta">${order.items.reduce((sum, item) => sum + item[1], 0)} items</span><div class="order-card-actions">${undoButton}<button class="small-button order-action" type="button" data-advance="${escapeHtml(order.id)}" ${nextStatus ? '' : 'disabled'}>${action}</button></div></footer></article>`;
+    const archiveButton = `<button class="secondary-button order-detail-archive" type="button" data-archive-order="${escapeHtml(order.id)}">Archive order</button>`;
+    const statusAction = nextStatus ? `<button class="primary-button order-detail-advance" type="button" data-advance="${escapeHtml(order.id)}">${action}</button>` : '';
+    return `<article class="order-detail-sheet"><section class="order-customer-summary"><div><span class="order-detail-label">Customer</span><h3>${escapeHtml(order.customer)}</h3><strong>${escapeHtml(order.table)}: ${guests} persons</strong></div><span class="order-status ${order.status.toLowerCase()}">${escapeHtml(order.status)}</span><div class="order-reference-line"><span>Order ID: ${escapeHtml(order.id)}</span><span>Placed date: ${escapeHtml(order.placedDate || 'Nov 7, 2026')}</span></div></section><div class="order-detail-table-wrap"><table class="order-detail-items-table"><thead><tr><th>Dish</th><th>Quantity</th><th>Amount</th></tr></thead><tbody>${itemRows}</tbody><tfoot><tr><td colspan="2">Order total</td><td>₱ ${Number(order.total).toLocaleString('en-PH')}</td></tr></tfoot></table></div><footer class="order-detail-actions"><button class="secondary-button order-detail-close" id="close-order-dialog" type="button">Close</button><div class="order-detail-action-group">${undoButton}${archiveButton}${statusAction}</div></footer></article>`;
   }
 
   function refreshOrderDetails() {
@@ -170,62 +642,97 @@
       if (orderDialog.open) orderDialog.close();
       return;
     }
-    document.getElementById('order-detail-title').textContent = order.id;
-    document.getElementById('order-detail-summary').textContent = `${order.customer} · ${order.placedDate || 'Nov 7, 2026'}`;
     orderDetailCard.innerHTML = renderOrderCard(order);
     bindOrderActions(orderDetailCard);
   }
 
   function bindOrderActions(container) {
     container.querySelectorAll('[data-undo]').forEach((button) => button.addEventListener('click', () => undoOrder(button.dataset.undo)));
-    container.querySelectorAll('[data-advance]').forEach((button) => button.addEventListener('click', () => {
-      const order = orders.find((item) => item.id === button.dataset.advance);
-      if (!order) return;
-      const nextIndex = orderSteps.indexOf(order.status) + 1;
-      if (nextIndex < orderSteps.length) {
-        if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
-        order.statusHistory.push(order.status);
-        order.status = orderSteps[nextIndex];
-        if (order.status === 'Served') {
-          orders.splice(orders.indexOf(order), 1);
-          orders.push(order);
-        }
-      }
-      renderOrders();
+    container.querySelectorAll('[data-archive-order]').forEach((button) => button.addEventListener('click', () => {
+      const order = orders.find((item) => item.id === button.dataset.archiveOrder);
+      if (order) requestDelete('order', order.id, `Order ${order.id}`);
     }));
+    container.querySelectorAll('[data-advance]').forEach((button) => button.addEventListener('click', () => {
+      advanceManagerOrder(button.dataset.advance);
+    }));
+  }
+
+  function advanceManagerOrder(orderId) {
+    const order = orders.find((item) => item.id === orderId);
+    if (!order) return;
+    const nextIndex = orderSteps.indexOf(order.status) + 1;
+    if (nextIndex >= orderSteps.length) return;
+    if (!Array.isArray(order.statusHistory)) order.statusHistory = [];
+    order.statusHistory.push(order.status);
+    order.status = orderSteps[nextIndex];
+    if (order.status === 'Served') {
+      orders.splice(orders.indexOf(order), 1);
+      orders.push(order);
+    }
+    renderOrders();
   }
 
   function renderOrders() {
     const orderMetrics = document.getElementById('order-metrics');
     const ordersGrid = document.getElementById('orders-grid');
-    const counts = Object.fromEntries(orderSteps.map((status) => [status, orders.filter((order) => order.status === status).length]));
+    const todayOrders = orders.filter(orderIsForToday);
+    const counts = Object.fromEntries(orderSteps.map((status) => [status, todayOrders.filter((order) => order.status === status).length]));
     orderMetrics.innerHTML = orderSteps.map((status) => `<button class="metric-card order-filter${activeOrderFilter === status ? ' active' : ''}" type="button" data-order-filter="${status}" aria-pressed="${activeOrderFilter === status}"><strong>${counts[status]}</strong><span>${status}</span></button>`).join('');
     orderMetrics.querySelectorAll('[data-order-filter]').forEach((button) => button.addEventListener('click', () => {
       const status = button.dataset.orderFilter;
       activeOrderFilter = activeOrderFilter === status ? null : status;
       renderOrders();
     }));
-    const visibleOrders = activeOrderFilter ? orders.filter((order) => order.status === activeOrderFilter) : orders;
-    document.getElementById('order-count-label').textContent = activeOrderFilter ? `${visibleOrders.length} ${activeOrderFilter.toLowerCase()} orders` : `${orders.length} orders`;
+    const visibleOrders = activeOrderFilter ? todayOrders.filter((order) => order.status === activeOrderFilter) : todayOrders;
+    document.getElementById('order-count-label').textContent = activeOrderFilter ? `${visibleOrders.length} ${activeOrderFilter.toLowerCase()} orders` : `${todayOrders.length} orders`;
     ordersGrid.innerHTML = visibleOrders.length
-      ? visibleOrders.map((order) => `<tr class="manager-order-row" data-open-order="${escapeHtml(order.id)}" tabindex="0" aria-label="View details for order ${escapeHtml(order.id)}"><td><button class="manager-order-open" type="button">${escapeHtml(order.id)}</button></td><td>${escapeHtml(order.customer)}</td><td>${escapeHtml(order.table)}</td><td>${escapeHtml(order.placedDate || 'Nov 7, 2026')}</td><td><span class="status-pill order-status ${order.status.toLowerCase()}">${escapeHtml(order.status)}</span></td></tr>`).join('')
-      : `<tr><td class="manager-orders-empty" colspan="5">No ${escapeHtml(activeOrderFilter.toLowerCase())} orders right now.</td></tr>`;
-    const openOrder = (row) => {
-      selectedOrderId = row.dataset.openOrder;
+      ? visibleOrders.map((order) => {
+        const nextStatus = orderSteps[orderSteps.indexOf(order.status) + 1];
+        const nextStatusLabel = nextStatus === 'Preparing' ? 'Mark as Preparing' : nextStatus === 'Ready' ? 'Mark as Ready' : nextStatus === 'Served' ? 'Mark as Served' : 'Served';
+        return `<tr class="manager-order-row"><td>${escapeHtml(order.id)}</td><td><strong>${escapeHtml(order.customer)}</strong></td><td>${escapeHtml(order.table)}</td><td>${escapeHtml(order.placedDate || '—')}</td><td><span class="status-pill order-status ${order.status.toLowerCase()}">${escapeHtml(order.status)}</span></td><td><button class="manager-order-open" type="button" data-open-order="${escapeHtml(order.id)}">View details</button></td><td>${nextStatus ? `<button class="primary-button manager-order-next-status" type="button" data-order-next="${escapeHtml(order.id)}">${nextStatusLabel}</button>` : '<button class="primary-button manager-order-next-status is-served" type="button" disabled aria-disabled="true">Served</button>'}</td></tr>`;
+      }).join('')
+      : `<tr><td class="manager-orders-empty" colspan="7">${activeOrderFilter ? `No ${escapeHtml(activeOrderFilter.toLowerCase())} orders right now.` : 'No orders right now.'}</td></tr>`;
+    const openOrder = (button) => {
+      selectedOrderId = button.dataset.openOrder;
       refreshOrderDetails();
       if (!orderDialog.open) orderDialog.showModal();
     };
-    ordersGrid.querySelectorAll('[data-open-order]').forEach((row) => {
-      row.addEventListener('click', () => openOrder(row));
-      row.addEventListener('keydown', (event) => {
+    ordersGrid.querySelectorAll('[data-open-order]').forEach((button) => {
+      button.addEventListener('click', () => openOrder(button));
+      button.addEventListener('keydown', (event) => {
         if (event.key === 'Enter' || event.key === ' ') {
           event.preventDefault();
-          openOrder(row);
+          openOrder(button);
         }
       });
     });
-    if (orderDialog.open) refreshOrderDetails();
+    ordersGrid.querySelectorAll('[data-order-next]').forEach((button) => button.addEventListener('click', () => advanceManagerOrder(button.dataset.orderNext)));
+    if (orderDialog.open) {
+      if (todayOrders.some((order) => order.id === selectedOrderId)) refreshOrderDetails();
+      else orderDialog.close();
+    }
   }
+
+  function renderOrderArchives() {
+    const count = archivedOrders.length;
+    document.getElementById('order-archives-count').textContent = `${count} archived ${count === 1 ? 'order' : 'orders'}`;
+    orderArchivesRows.innerHTML = count ? archivedOrders.map((order) => `<tr><td>${escapeHtml(order.id)}</td><td>${escapeHtml(order.customer)}</td><td>${escapeHtml(order.table)}</td><td>${escapeHtml(order.placedDate || '—')}</td><td><span class="status-pill order-status ${order.status.toLowerCase()}">${escapeHtml(order.status)}</span></td><td><button class="unarchive-button" type="button" data-restore-order="${escapeHtml(order.id)}">Unarchive</button></td></tr>`).join('') : '<tr class="order-archives-empty"><td colspan="6"><div><h3>No archived orders yet</h3><p>Orders you archive from the queue will appear here.</p></div></td></tr>';
+    orderArchivesRows.querySelectorAll('[data-restore-order]').forEach((button) => button.addEventListener('click', () => {
+      const order = archivedOrders.find((item) => item.id === button.dataset.restoreOrder);
+      if (!order) return;
+      archivedOrders = archivedOrders.filter((item) => item.id !== order.id);
+      orders.push(order);
+      renderOrders();
+      renderOrderArchives();
+    }));
+  }
+
+  document.getElementById('order-archives-button').addEventListener('click', () => {
+    renderOrderArchives();
+    orderArchivesDialog.showModal();
+  });
+  document.getElementById('close-order-archives').addEventListener('click', () => orderArchivesDialog.close());
+  orderArchivesDialog.addEventListener('click', (event) => { if (event.target === orderArchivesDialog) orderArchivesDialog.close(); });
 
   function undoOrder(orderId) {
     const order = orders.find((item) => item.id === orderId);
@@ -248,16 +755,26 @@
   }
 
   function renderCustomers() {
-    customerRows.innerHTML = customers.map((customer) => {
+    const normalizedCustomerSearch = customerSearch.trim().toLocaleLowerCase();
+    const visibleCustomers = customers.filter((customer) => {
+      const matchesSearch = !normalizedCustomerSearch || [customer.id, customer.name, customer.email].some((value) => String(value).toLocaleLowerCase().includes(normalizedCustomerSearch));
+      return matchesSearch && (customerStatusFilter === 'all' || customer.status === customerStatusFilter);
+    });
+    customerRows.innerHTML = visibleCustomers.length ? visibleCustomers.map((customer) => {
       const statusClassName = customer.status.toLowerCase() === 'banned' ? 'banned' : '';
       const banLabel = customer.status === 'Banned' ? 'Unban' : 'Ban';
-      return '<tr><td>' + escapeHtml(customer.id) + '</td><td>' + escapeHtml(customer.name) + '</td><td>' + escapeHtml(customer.email) + '</td><td>' + escapeHtml(customer.phone) + '</td><td><div class="customer-log-cell"><span class="customer-log-count">' + customer.logs.length + ' recent</span><button class="mini-pill-button" type="button" data-customer-logs="' + escapeHtml(customer.id) + '">View Logs</button></div></td><td><span class="customer-status ' + statusClassName + '">' + escapeHtml(customer.status) + '</span></td><td><div class="customer-actions"><button class="mini-pill-button" type="button" data-customer-toggle="' + escapeHtml(customer.id) + '">' + banLabel + '</button><button class="mini-pill-button" type="button" data-customer-delete="' + escapeHtml(customer.id) + '">Delete</button></div></td></tr>';
-    }).join('');
-    inquiryRows.innerHTML = inquiries.map((inquiry) => {
+      return '<tr><td>' + escapeHtml(customer.id) + '</td><td>' + escapeHtml(customer.name) + '</td><td>' + escapeHtml(customer.email) + '</td><td>' + escapeHtml(customer.phone) + '</td><td><div class="customer-log-cell"><span class="customer-log-count">' + customer.logs.length + ' recent</span><button class="mini-pill-button" type="button" data-customer-logs="' + escapeHtml(customer.id) + '">View Logs</button></div></td><td><span class="customer-status ' + statusClassName + '">' + escapeHtml(customer.status) + '</span></td><td><div class="customer-actions"><button class="mini-pill-button" type="button" data-customer-toggle="' + escapeHtml(customer.id) + '">' + banLabel + '</button><button class="mini-pill-button" type="button" data-customer-delete="' + Number(customer.archiveId) + '">Delete</button><button class="mini-pill-button" type="button" data-customer-archive="' + Number(customer.archiveId) + '">Archive</button></div></td></tr>';
+    }).join('') : '<tr><td class="directory-empty-state" colspan="7">No customers match these filters.</td></tr>';
+    const normalizedInquirySearch = inquirySearch.trim().toLocaleLowerCase();
+    const visibleInquiries = inquiries.filter((inquiry) => {
+      const matchesSearch = !normalizedInquirySearch || [inquiry.id, inquiry.customer, inquiry.message].some((value) => String(value).toLocaleLowerCase().includes(normalizedInquirySearch));
+      return matchesSearch && (inquiryStatusFilter === 'all' || inquiry.status === inquiryStatusFilter);
+    });
+    inquiryRows.innerHTML = visibleInquiries.length ? visibleInquiries.map((inquiry) => {
       const statusClassName = inquiry.status.toLowerCase();
       const replyButton = inquiry.status === 'Replied' ? '' : '<button class="mini-pill-button" type="button" data-inquiry-reply="' + escapeHtml(inquiry.id) + '">Reply</button>';
-      return '<tr><td>' + escapeHtml(inquiry.id) + '</td><td>' + escapeHtml(inquiry.customer) + '</td><td><div class="inquiry-message">' + escapeHtml(inquiry.message) + '</div></td><td>' + escapeHtml(inquiry.date) + '</td><td><span class="inquiry-status ' + statusClassName + '">' + escapeHtml(inquiry.status) + '</span></td><td><div class="inquiry-actions"><button class="mini-pill-button" type="button" data-inquiry-view="' + escapeHtml(inquiry.id) + '">View</button>' + replyButton + '</div></td></tr>';
-    }).join('');
+      return '<tr><td>' + escapeHtml(inquiry.id) + '</td><td>' + escapeHtml(inquiry.customer) + '</td><td><div class="inquiry-message">' + escapeHtml(inquiry.message) + '</div></td><td>' + escapeHtml(inquiry.date) + '</td><td><span class="inquiry-status ' + statusClassName + '">' + escapeHtml(inquiry.status) + '</span></td><td><div class="inquiry-actions"><button class="mini-pill-button" type="button" data-inquiry-view="' + escapeHtml(inquiry.id) + '">View</button>' + replyButton + '<button class="mini-pill-button" type="button" data-inquiry-archive="' + escapeHtml(inquiry.id) + '">Archive</button></div></td></tr>';
+    }).join('') : '<tr><td class="directory-empty-state" colspan="6">No inquiries match these filters.</td></tr>';
 
     customerRows.querySelectorAll('[data-customer-logs]').forEach((button) => button.addEventListener('click', () => openCustomerLogs(button.dataset.customerLogs)));
     customerRows.querySelectorAll('[data-customer-toggle]').forEach((button) => button.addEventListener('click', () => {
@@ -267,67 +784,225 @@
       renderCustomers();
     }));
     customerRows.querySelectorAll('[data-customer-delete]').forEach((button) => button.addEventListener('click', () => {
-      customers = customers.filter((item) => item.id !== button.dataset.customerDelete);
-      renderCustomers();
+      const customer = customers.find((item) => Number(item.archiveId) === Number(button.dataset.customerDelete));
+      if (customer) requestDelete('customerDelete', customer.archiveId, customer.name);
+    }));
+    customerRows.querySelectorAll('[data-customer-archive]').forEach((button) => button.addEventListener('click', () => {
+      const customer = customers.find((item) => Number(item.archiveId) === Number(button.dataset.customerArchive));
+      if (customer) requestDelete('customers', customer.archiveId, customer.name);
     }));
     inquiryRows.querySelectorAll('[data-inquiry-view]').forEach((button) => button.addEventListener('click', () => openInquiry(button.dataset.inquiryView, false)));
     inquiryRows.querySelectorAll('[data-inquiry-reply]').forEach((button) => button.addEventListener('click', () => openInquiry(button.dataset.inquiryReply, true)));
+    inquiryRows.querySelectorAll('[data-inquiry-archive]').forEach((button) => button.addEventListener('click', () => {
+      const inquiry = inquiries.find((item) => item.id === button.dataset.inquiryArchive);
+      if (inquiry) requestDelete('inquiryArchive', inquiry.id, inquiry.id);
+    }));
   }
 
-  function showCustomerDialog(kicker, title, summary, body) {
-    document.getElementById('customer-dialog-kicker').textContent = kicker;
+  async function renderInquiryArchives() {
+    const response = await fetch('records.php?archives=inquiries', { headers: { Accept: 'application/json' } });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || 'Inquiry archives could not be loaded.');
+    archivedInquiries = Array.isArray(result.items) ? result.items : [];
+    const count = archivedInquiries.length;
+    document.getElementById('inquiry-archives-count').textContent = `${count} archived ${count === 1 ? 'inquiry' : 'inquiries'}`;
+    inquiryArchivesRows.innerHTML = count
+      ? archivedInquiries.map((inquiry) => `<tr><td>${escapeHtml(inquiry.id)}</td><td>${escapeHtml(inquiry.customer)}</td><td>${escapeHtml(inquiry.date)}</td><td><button class="unarchive-button" type="button" data-restore-inquiry="${escapeHtml(inquiry.id)}">Unarchive</button></td></tr>`).join('')
+      : '<tr class="inquiry-archives-empty"><td colspan="4"><div><h3>No archived inquiries yet</h3><p>Inquiries you archive will appear here.</p></div></td></tr>';
+    inquiryArchivesRows.querySelectorAll('[data-restore-inquiry]').forEach((button) => button.addEventListener('click', () => {
+      const inquiry = archivedInquiries.find((item) => item.id === button.dataset.restoreInquiry);
+      if (!inquiry) return;
+      button.disabled = true;
+      void recordsRequest({ action: 'restore', kind: 'inquiries', id: Number(inquiry.recordId) })
+        .then(() => Promise.all([loadManagerRecords(), renderInquiryArchives()]))
+        .catch((error) => { button.disabled = false; document.getElementById('inquiry-archives-count').textContent = error.message; });
+    }));
+  }
+
+  document.getElementById('customer-search').addEventListener('input', (event) => {
+    customerSearch = event.currentTarget.value;
+    renderCustomers();
+  });
+  document.getElementById('customer-status-filter').addEventListener('change', (event) => {
+    customerStatusFilter = event.currentTarget.value;
+    renderCustomers();
+  });
+  document.getElementById('inquiry-search').addEventListener('input', (event) => {
+    inquirySearch = event.currentTarget.value;
+    renderCustomers();
+  });
+  document.getElementById('inquiry-status-filter').addEventListener('change', (event) => {
+    inquiryStatusFilter = event.currentTarget.value;
+    renderCustomers();
+  });
+  document.getElementById('inquiry-archives-button').addEventListener('click', async () => {
+    try { await renderInquiryArchives(); } catch (error) { document.getElementById('inquiry-archives-count').textContent = error.message; }
+    inquiryArchivesDialog.showModal();
+  });
+  document.getElementById('close-inquiry-archives').addEventListener('click', () => inquiryArchivesDialog.close());
+  inquiryArchivesDialog.addEventListener('click', (event) => { if (event.target === inquiryArchivesDialog) inquiryArchivesDialog.close(); });
+
+  function showCustomerDialog(title, summary, body, mode) {
     document.getElementById('customer-dialog-title').textContent = title;
     document.getElementById('customer-dialog-summary').textContent = summary;
-    document.getElementById('customer-dialog-body').innerHTML = body;
+    customerDialogBody.innerHTML = body;
     inquiryReplyForm.hidden = true;
     inquiryReplyForm.reset();
+    document.getElementById('customer-dialog-error').textContent = '';
+    inquiryDialogTabs.hidden = mode !== 'inquiry';
+    customerDialogReplyAction.hidden = mode !== 'inquiry';
+    customerDialogSendReply.hidden = true;
+    customerDialogBack.textContent = mode === 'logs' ? 'Back to customers' : 'Back to inquiries';
+    customerDialog.classList.toggle('inquiry-mode', mode === 'inquiry');
+    customerDialog.classList.toggle('logs-mode', mode === 'logs');
     customerDialog.showModal();
   }
 
   function openCustomerLogs(id) {
     const customer = customers.find((item) => item.id === id);
     if (!customer) return;
-    const logMarkup = customer.logs.length
-      ? customer.logs.map((log, index) => detailLine('Reservation ' + (index + 1), log.date + ' · ' + log.table + ' · ' + log.guests + ' guests')).join('')
-      : '<p class="empty-customer-logs">No reservation history yet.</p>';
-    showCustomerDialog('Customer reservation history', customer.name, customer.id + ' · ' + customer.logs.length + ' reservation logs', logMarkup);
+    const logRows = customer.logs.length
+      ? customer.logs.map((log) => '<tr><td>' + escapeHtml(log.id || log.reservationId || '—') + '</td><td>' + escapeHtml(log.date || '—') + '</td><td>' + escapeHtml(log.table || '—') + '</td><td>' + escapeHtml(log.guests == null ? '—' : log.guests) + '</td><td>' + escapeHtml(log.status || '—') + '</td></tr>').join('')
+      : '<tr><td colspan="5" class="customer-dialog-empty">No reservation history yet.</td></tr>';
+    const body = '<p class="customer-dialog-contact">' + escapeHtml(customer.email || '—') + ' · ' + escapeHtml(customer.phone || '—') + '</p>' +
+      '<h3 class="customer-dialog-subtitle">' + customer.logs.length + ' recent reservations</h3>' +
+      '<div class="customer-dialog-table-wrap"><table class="customer-dialog-table"><thead><tr><th>Reservation ID</th><th>Date</th><th>Table / Room</th><th>Guests</th><th>Status</th></tr></thead><tbody>' + logRows + '</tbody></table></div>' +
+      '<p class="customer-dialog-count">Showing ' + (customer.logs.length ? '1–' + customer.logs.length : '0') + ' of ' + customer.logs.length + ' reservations</p>';
+    showCustomerDialog('Customer Reservation Logs', customer.name + ' · ' + customer.id, body, 'logs');
   }
 
   function openInquiry(id, replyMode) {
     const inquiry = inquiries.find((item) => item.id === id);
     if (!inquiry) return;
     activeInquiryId = id;
-    const body = detailLine('Customer', inquiry.customer) + detailLine('Date', inquiry.date) + detailLine('Status', inquiry.status) + detailLine('Message', inquiry.message) + (inquiry.reply ? detailLine('Reply sent', inquiry.reply) : '');
-    showCustomerDialog(replyMode ? 'Reply to inquiry' : 'Inquiry details', inquiry.id, inquiry.customer, body);
-    if (replyMode) inquiryReplyForm.hidden = false;
+    const customer = customers.find((item) => item.id === inquiry.customerId);
+    const body = '<section class="inquiry-dialog-customer"><div><h3>' + escapeHtml(inquiry.customer) + '</h3><p>' + escapeHtml(customer?.email || '—') + '</p></div><span class="inquiry-dialog-status">' + escapeHtml(inquiry.status) + '</span></section>' +
+      '<section class="inquiry-dialog-message"><h3>Customer message</h3><p>' + escapeHtml(inquiry.message) + '</p></section>' +
+      '<section class="inquiry-dialog-conversation"><h3>Conversation</h3><p>' + (inquiry.reply ? escapeHtml(inquiry.reply) : 'No reply has been sent yet.') + '</p></section>';
+    showCustomerDialog('Inquiry Details', inquiry.id + ' · Received ' + inquiry.date, body, 'inquiry');
+    setInquiryReplyMode(Boolean(replyMode));
+  }
+
+  function setInquiryReplyMode(isReplying) {
+    inquiryReplyForm.hidden = !isReplying;
+    customerDialogReplyAction.hidden = isReplying;
+    customerDialogSendReply.hidden = !isReplying;
+    inquiryDialogTabs.querySelectorAll('[data-inquiry-tab]').forEach((button) => {
+      const selected = button.dataset.inquiryTab === (isReplying ? 'reply' : 'view');
+      button.classList.toggle('active', selected);
+      button.setAttribute('aria-pressed', String(selected));
+    });
   }
 
   function renderMenu() {
     const availableCount = menuItems.filter((item) => item.isAvailable !== false).length;
     const unavailableCount = menuItems.length - availableCount;
     document.getElementById('menu-summary').textContent = menuItems.length + ' menu items · ' + availableCount + ' available · ' + unavailableCount + ' unavailable';
-    menuRows.innerHTML = menuItems.slice().sort((a, b) => Number(a.id) - Number(b.id)).map((item) => {
+    const categoryCounts = new Map();
+    menuItems.forEach((item) => categoryCounts.set(item.category, (categoryCounts.get(item.category) || 0) + 1));
+    const categories = Array.from(categoryCounts.keys()).sort((a, b) => {
+      const idA = Number(menuItems.find((item) => item.category === a)?.categoryId || menuTypes.find((type) => type.name === a)?.id || 0);
+      const idB = Number(menuItems.find((item) => item.category === b)?.categoryId || menuTypes.find((type) => type.name === b)?.id || 0);
+      return idA - idB || a.localeCompare(b);
+    });
+    const categoryLabel = (category) => ({
+      'Main Courses/Specialties': 'Main courses',
+      'Appetizers & Soups': 'Appetizers & soups',
+      'Desserts & Drinks': 'Dessert & drinks'
+    }[category] || category);
+    const categoryButtons = [{ name: 'all', label: 'All', count: menuItems.length }, ...categories.map((name) => ({ name, label: categoryLabel(name), count: categoryCounts.get(name) }))];
+    menuCategoryFilters.innerHTML = categoryButtons.map((category) => `<button type="button" class="menu-category-filter${activeMenuCategory === category.name ? ' active' : ''}" data-menu-category="${escapeHtml(category.name)}" aria-pressed="${activeMenuCategory === category.name}">${escapeHtml(category.label)} · ${category.count}</button>`).join('');
+
+    const normalizedSearch = activeMenuSearch.trim().toLocaleLowerCase();
+    const filteredItems = menuItems.filter((item) => {
+      const matchesCategory = activeMenuCategory === 'all' || item.category === activeMenuCategory;
+      const matchesSearch = !normalizedSearch || String(item.id).toLocaleLowerCase().includes(normalizedSearch) || item.name.toLocaleLowerCase().includes(normalizedSearch);
+      const matchesAvailability = activeMenuAvailability === 'all' || (activeMenuAvailability === 'available' ? item.isAvailable !== false : item.isAvailable === false);
+      return matchesCategory && matchesSearch && matchesAvailability;
+    }).sort((a, b) => Number(a.id) - Number(b.id));
+    const pageCount = Math.max(1, Math.ceil(filteredItems.length / menuPageSize));
+    menuPage = Math.max(1, Math.min(menuPage, pageCount));
+    const pageItems = filteredItems.slice((menuPage - 1) * menuPageSize, menuPage * menuPageSize);
+    menuRows.innerHTML = pageItems.length ? pageItems.map((item) => {
       const availabilityText = item.isAvailable === false ? 'Unavailable' : 'Available';
       const availabilityClass = item.isAvailable === false ? 'unavailable' : 'available';
       const price = Number(item.price).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      return '<tr><td>' + escapeHtml(item.id) + '</td><td>' + escapeHtml(item.name) + '</td><td>' + escapeHtml(item.description) + '</td><td>' + escapeHtml(item.category) + '</td><td>' + Number(item.prepMinutes) + ' min</td><td>₱' + price + '</td><td><span class="menu-availability ' + availabilityClass + '">' + availabilityText + '</span></td><td><div class="menu-action-cell"><button class="small-button edit-button" type="button" data-menu-edit="' + Number(item.id) + '">Edit</button><button class="small-button delete-button" type="button" data-menu-delete="' + Number(item.id) + '">Delete</button></div></td></tr>';
-    }).join('');
+      return '<tr><td>' + escapeHtml(item.id) + '</td><td>' + escapeHtml(item.name) + '</td><td>' + escapeHtml(item.description) + '</td><td>' + escapeHtml(item.category) + '</td><td>' + Number(item.prepMinutes) + ' min</td><td>₱' + price + '</td><td><span class="menu-availability ' + availabilityClass + '">' + availabilityText + '</span></td><td><div class="menu-action-cell"><button class="small-button edit-button" type="button" data-menu-edit="' + Number(item.id) + '">Edit</button><button class="small-button menu-row-archive" type="button" data-menu-archive="' + Number(item.id) + '">Archive</button><button class="small-button menu-row-delete" type="button" data-menu-delete="' + Number(item.id) + '">Delete</button></div></td></tr>';
+    }).join('') : '<tr><td class="menu-empty-state" colspan="8">No dishes match these filters.</td></tr>';
+    const firstItem = filteredItems.length ? (menuPage - 1) * menuPageSize + 1 : 0;
+    const lastItem = Math.min(menuPage * menuPageSize, filteredItems.length);
+    document.getElementById('menu-results-summary').textContent = `Showing ${firstItem}–${lastItem} of ${filteredItems.length} dishes · ${menuPageSize} per page`;
+    menuPagination.hidden = false;
+    const pageButtons = [];
+    const addPageButton = (page) => pageButtons.push(`<button type="button" data-menu-page="${page}"${page === menuPage ? ' class="active" aria-current="page"' : ''}>${page}</button>`);
+    pageButtons.push(`<button type="button" data-menu-page="${menuPage - 1}" aria-label="Previous page"${menuPage === 1 ? ' disabled' : ''}>‹</button>`);
+    if (pageCount <= 7) {
+      for (let page = 1; page <= pageCount; page += 1) addPageButton(page);
+    } else {
+      const pages = new Set([1, pageCount, menuPage, menuPage - 1, menuPage + 1]);
+      const visiblePages = Array.from(pages).filter((page) => page >= 1 && page <= pageCount).sort((a, b) => a - b);
+      visiblePages.forEach((page, index) => {
+        if (index && page - visiblePages[index - 1] > 1) pageButtons.push('<span class="menu-page-ellipsis" aria-hidden="true">…</span>');
+        addPageButton(page);
+      });
+    }
+    pageButtons.push(`<button type="button" data-menu-page="${menuPage + 1}" aria-label="Next page"${menuPage === pageCount ? ' disabled' : ''}>›</button>`);
+    menuPagination.innerHTML = pageButtons.join('');
+    menuPagination.querySelectorAll('[data-menu-page]').forEach((button) => button.addEventListener('click', () => {
+      if (button.disabled) return;
+      menuPage = Number(button.dataset.menuPage);
+      document.querySelector('.manager-menu-table-wrap').scrollTop = 0;
+      document.querySelector('.manager-menu-table-wrap').scrollLeft = 0;
+      renderMenu();
+    }));
+    menuCategoryFilters.querySelectorAll('[data-menu-category]').forEach((button) => button.addEventListener('click', () => {
+      activeMenuCategory = button.dataset.menuCategory;
+      menuPage = 1;
+      renderMenu();
+    }));
     menuRows.querySelectorAll('[data-menu-edit]').forEach((button) => button.addEventListener('click', () => openMenuEdit(Number(button.dataset.menuEdit))));
-    menuRows.querySelectorAll('[data-menu-delete]').forEach((button) => button.addEventListener('click', () => {
-      const item = menuItems.find((entry) => Number(entry.id) === Number(button.dataset.menuDelete));
+    menuRows.querySelectorAll('[data-menu-archive]').forEach((button) => button.addEventListener('click', () => {
+      const item = menuItems.find((entry) => Number(entry.id) === Number(button.dataset.menuArchive));
       if (item) requestDelete('menu', item.id, item.name);
     }));
+    menuRows.querySelectorAll('[data-menu-delete]').forEach((button) => button.addEventListener('click', () => {
+      const item = menuItems.find((entry) => Number(entry.id) === Number(button.dataset.menuDelete));
+      if (item) requestDelete('menuDelete', item.id, item.name);
+    }));
+    syncMockActionControls();
   }
+
+  menuFilterForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    activeMenuSearch = document.getElementById('menu-search').value;
+    activeMenuAvailability = document.getElementById('menu-availability-filter').value;
+    menuPage = 1;
+    renderMenu();
+  });
+  menuFilterForm.addEventListener('reset', () => {
+    requestAnimationFrame(() => {
+      activeMenuSearch = '';
+      activeMenuAvailability = 'all';
+      activeMenuCategory = 'all';
+      menuPage = 1;
+      renderMenu();
+    });
+  });
 
   function openMenuEdit(id) {
     const item = menuItems.find((row) => Number(row.id) === id);
     if (!item) return;
     editingMenuId = id;
+    editingMenuOriginalName = item.name;
+    menuPhotoChanged = false;
     menuForm.classList.add('editing');
+    menuDialog.classList.add('editing');
     document.getElementById('menu-dialog-kicker').textContent = 'Edit Menu';
-    document.getElementById('menu-dialog-title').textContent = 'Edit Menu';
-    document.getElementById('menu-save-button').textContent = 'Save Changes';
-    document.getElementById('menu-dialog-summary').textContent = '[' + item.name + ']';
+    document.getElementById('menu-dialog-title').textContent = 'Edit dish';
+    document.getElementById('menu-save-button').textContent = 'Save changes';
+    document.getElementById('menu-dialog-summary').textContent = 'Update dish details and its pre-order photo.';
+    menuPhotoInput.value = '';
+    setMenuPhotoPreview(dishPhotoSource(item));
     document.getElementById('menu-name').value = item.name;
     document.getElementById('menu-description').value = item.description;
     setMenuTypeOptions(item.categoryId);
@@ -340,12 +1015,17 @@
 
   function openMenuAdd() {
     editingMenuId = null;
+    editingMenuOriginalName = '';
+    menuPhotoChanged = false;
     menuForm.reset();
     menuForm.classList.remove('editing');
+    menuDialog.classList.remove('editing');
     document.getElementById('menu-dialog-kicker').textContent = 'Add Dish';
-    document.getElementById('menu-dialog-title').textContent = 'Add Dish';
-    document.getElementById('menu-save-button').textContent = 'Save';
-    document.getElementById('menu-dialog-summary').textContent = '';
+    document.getElementById('menu-dialog-title').textContent = 'Add dish';
+    document.getElementById('menu-save-button').textContent = 'Add dish';
+    document.getElementById('menu-dialog-summary').textContent = 'Add dish details and a pre-order photo.';
+    menuPhotoInput.value = '';
+    setMenuPhotoPreview('');
     setMenuTypeOptions(menuTypes[0]?.id);
     document.getElementById('menu-prep-time').value = '15';
     document.getElementById('menu-price').value = '100.00';
@@ -357,99 +1037,807 @@
   function renderStaff() {
     staffRows.innerHTML = staffAccounts.map((staff) => {
       const statusClassName = staff.status.toLowerCase() === 'active' ? 'active' : 'inactive';
-      return '<tr><td>' + escapeHtml(staff.id) + '</td><td>' + escapeHtml(staff.fullname) + '</td><td>' + escapeHtml(staff.email) + '</td><td>' + escapeHtml(staff.role) + '</td><td><span class="staff-status ' + statusClassName + '">' + escapeHtml(staff.status) + '</span></td><td><div class="action-cell staff-action-cell"><button class="small-button edit-button" type="button" data-staff-edit="' + escapeHtml(staff.id) + '">Edit</button><button class="small-button delete-button" type="button" data-staff-delete="' + escapeHtml(staff.id) + '">Delete</button></div></td></tr>';
+      const isCurrentManager = staff.role === 'Manager' && Number(window.MANAGER_CURRENT_ACCOUNT_ID) > 0 && Number(staff.id) === Number(window.MANAGER_CURRENT_ACCOUNT_ID);
+      return '<tr><td>' + escapeHtml(staff.id) + '</td><td>' + escapeHtml(staff.fullname) + '</td><td>' + escapeHtml(staff.email) + '</td><td>' + escapeHtml(staff.role) + '</td><td><span class="staff-status ' + statusClassName + '">' + escapeHtml(staff.status) + '</span></td><td><div class="action-cell staff-action-cell"><button class="small-button edit-button" type="button" data-staff-edit="' + escapeHtml(staff.id) + '">Edit</button><button class="small-button delete-button" type="button" data-staff-archive="' + escapeHtml(staff.id) + '"' + (isCurrentManager ? ' disabled title="You cannot archive the account currently in use."' : '') + '>Archive</button></div></td></tr>';
     }).join('');
     const managerCount = staffAccounts.filter((staff) => staff.role === 'Manager').length;
     const staffCount = staffAccounts.filter((staff) => staff.role === 'Staff').length;
     document.getElementById('staff-summary').textContent = staffAccounts.length + ' accounts · ' + staffCount + ' staff · ' + managerCount + ' managers';
 
     staffRows.querySelectorAll('[data-staff-edit]').forEach((button) => button.addEventListener('click', () => openStaffEdit(button.dataset.staffEdit)));
-    staffRows.querySelectorAll('[data-staff-delete]').forEach((button) => button.addEventListener('click', () => {
-      const staff = staffAccounts.find((entry) => entry.id === button.dataset.staffDelete);
+    staffRows.querySelectorAll('[data-staff-archive]').forEach((button) => button.addEventListener('click', () => {
+      const staff = staffAccounts.find((entry) => String(entry.id) === String(button.dataset.staffArchive));
       if (staff) requestDelete('staff', staff.id, staff.fullname);
     }));
+    syncMockActionControls();
   }
 
   function openStaffEdit(id) {
-    const staff = staffAccounts.find((account) => account.id === id);
+    const staff = staffAccounts.find((account) => String(account.id) === String(id));
     if (!staff) return;
     editingStaffId = id;
+    staffDialog.classList.remove('adding');
+    staffDialog.classList.add('editing');
+    document.getElementById('staff-id-note').hidden = true;
+    document.getElementById('staff-account-id-field').hidden = false;
+    document.getElementById('staff-archive-note').hidden = true;
     document.getElementById('staff-dialog-kicker').textContent = 'Edit Account';
     document.getElementById('staff-edit-title').textContent = 'Edit Account';
     document.getElementById('staff-edit-summary').textContent = staff.fullname + ' · ' + staff.id;
     document.getElementById('staff-account-id').value = staff.id;
     document.getElementById('staff-fullname').value = staff.fullname;
     document.getElementById('staff-email').value = staff.email;
+    document.getElementById('staff-phone').value = staff.phone || '';
+    document.getElementById('staff-password-field').hidden = true;
+    document.getElementById('staff-confirm-password-field').hidden = true;
+    document.getElementById('staff-password-hint').hidden = true;
+    document.getElementById('staff-password').required = false;
+    document.getElementById('staff-confirm-password').required = false;
+    document.getElementById('staff-password').value = '';
+    document.getElementById('staff-confirm-password').value = '';
+    document.getElementById('staff-password').type = 'password';
+    document.getElementById('staff-confirm-password').type = 'password';
+    document.getElementById('staff-password-toggle').setAttribute('aria-pressed', 'false');
+    document.getElementById('staff-confirm-password-toggle').setAttribute('aria-pressed', 'false');
     document.getElementById('staff-role').value = staff.role;
     document.getElementById('staff-status').value = staff.status;
     document.getElementById('staff-form-error').textContent = '';
+    document.getElementById('staff-save-button').textContent = 'Save Changes';
     staffDialog.showModal();
   }
 
   function openStaffAdd() {
     editingStaffId = null;
+    staffDialog.classList.remove('editing');
+    staffDialog.classList.add('adding');
     staffForm.reset();
     document.getElementById('staff-dialog-kicker').textContent = 'Add Account';
     document.getElementById('staff-edit-title').textContent = 'Add Account';
-    document.getElementById('staff-edit-summary').textContent = 'Enter the staff or manager account details.';
-    document.getElementById('staff-account-id').value = 'Assigned when saved';
-    document.getElementById('staff-role').value = 'Staff';
+    document.getElementById('staff-edit-summary').textContent = 'Create access for a staff member or manager.';
+    document.getElementById('staff-id-note').hidden = false;
+    document.getElementById('staff-account-id-field').hidden = true;
+    document.getElementById('staff-archive-note').hidden = false;
+    document.getElementById('staff-password-field').hidden = false;
+    document.getElementById('staff-confirm-password-field').hidden = false;
+    document.getElementById('staff-password-hint').hidden = false;
+    document.getElementById('staff-password').required = true;
+    document.getElementById('staff-confirm-password').required = true;
+    document.getElementById('staff-role').value = '';
     document.getElementById('staff-status').value = 'Active';
     document.getElementById('staff-form-error').textContent = '';
+    document.getElementById('staff-save-button').textContent = 'Create Account';
     staffDialog.showModal();
   }
 
+  function getCurrentTableStatus(table) {
+    const key = String(table.code).replace(/\s+/g, '').toUpperCase();
+    return tableStatusOverrides.get(key) || (usingMockTables ? managerTableStatusMocks[key] || table.status : table.status);
+  }
+
+  function allowedTableStatuses(currentStatus) {
+    const transitions = {
+      Available: ['Occupied'],
+      Occupied: ['Clean-up'],
+      'Clean-up': ['Available', 'Occupied'],
+      Reserved: ['Available', 'Occupied']
+    };
+    return transitions[currentStatus] || [];
+  }
+
+  function localDateKey(date = new Date()) {
+    const year = date.getFullYear();
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
+  function reservationDateKey(value) {
+    const dateValue = String(value || '').trim();
+    if (!dateValue) return '';
+    const isoDate = dateValue.match(/^\d{4}-\d{2}-\d{2}/);
+    if (isoDate) return isoDate[0];
+    const parsed = new Date(dateValue);
+    return Number.isNaN(parsed.getTime()) ? '' : localDateKey(parsed);
+  }
+
+  function orderIsForToday(order) {
+    const today = localDateKey();
+    const orderDate = order.placedDate || order.orderDate || order.orderDatetime || order.order_datetime || order.createdAt || order.date;
+    if (reservationDateKey(orderDate) === today) return true;
+
+    const reservation = order.reservation || {};
+    const reservationDate = order.reservationDate || order.reservation_date || reservation.date || reservation.reservationDate || reservation.reservation_date;
+    if (reservationDateKey(reservationDate) === today) return true;
+
+    const reservationId = order.reservationId ?? order.reservation_id ?? reservation.id ?? reservation.reservationId ?? reservation.reservation_id;
+    const orderTable = String(order.table || order.tableCode || order.table_code || reservation.table || reservation.tableCode || '').replace(/\s+/g, '').toUpperCase();
+    const orderCustomer = String(order.customer || order.customerName || order.customer_name || '').trim().toLocaleLowerCase();
+    const orderCustomerId = String(order.customerId ?? order.customer_id ?? reservation.customerId ?? reservation.customer_id ?? '').replace(/^CUST-/, '');
+
+    return Array.from(reservationRows?.querySelectorAll('tr') || []).some((row) => {
+      if (reservationDateKey(row.cells[2]?.textContent) !== today) return false;
+      const rowReservationId = row.dataset.reservationId || row.dataset.reservation_id;
+      if (reservationId != null && rowReservationId && String(rowReservationId) === String(reservationId)) return true;
+
+      const rowTable = String(row.cells[1]?.textContent || '').replace(/\s+/g, '').toUpperCase();
+      if (!orderTable || rowTable !== orderTable) return false;
+      const rowCustomerId = String(row.cells[0]?.textContent || '').trim().replace(/^CUST-/, '');
+      if (orderCustomerId && rowCustomerId === orderCustomerId) return true;
+      const rowCustomer = String(row.dataset.customerName || reservationCustomerNames.get(rowCustomerId) || '').trim().toLocaleLowerCase();
+      return Boolean(orderCustomer && rowCustomer && rowCustomer === orderCustomer);
+    });
+  }
+
+  function setTableStatusChoices(currentStatus) {
+    const allowed = allowedTableStatuses(currentStatus);
+    statusInput.replaceChildren(...allowed.map((status) => new Option(status, status)));
+    if (allowed.length) statusInput.value = allowed[0];
+
+    document.querySelectorAll('#table-status-form .table-status-choice').forEach((choice) => {
+      const radio = choice.querySelector('[name="new_table_status"]');
+      const isAllowed = allowed.includes(radio.value);
+      choice.hidden = !isAllowed;
+      choice.style.display = isAllowed ? '' : 'none';
+      radio.disabled = !isAllowed;
+      radio.checked = false;
+      radio.required = isAllowed && radio.value === allowed[0];
+    });
+  }
+
+  function openTableStatus(id) {
+    const table = tables.find((entry) => Number(entry.id) === Number(id));
+    if (!table) return;
+    activeStatusTableId = table.id;
+    const currentStatus = getCurrentTableStatus(table);
+    document.getElementById('table-status-summary-name').textContent = `${table.code} · ${table.type} Room`;
+    document.getElementById('table-status-summary-capacity').textContent = `Capacity: ${table.min}–${table.max} persons`;
+    document.getElementById('table-status-current').textContent = currentStatus;
+    setTableStatusChoices(currentStatus);
+    tableStatusDialog.showModal();
+  }
+
+  function reservationRecordFromRow(row) {
+    if (!row) return null;
+    let preorderItems = [];
+    try { preorderItems = JSON.parse(row.dataset.preorderItems || '[]'); } catch { preorderItems = []; }
+    const userId = row.cells[0]?.textContent.trim() || '';
+    const profile = reservationCustomerProfiles.get(String(userId).replace(/^CUST-/, '')) || {};
+    const start = row.cells[3]?.textContent.trim() || '';
+    const end = row.cells[4]?.textContent.trim() || '';
+    return {
+      rowRef: row,
+      userId,
+      customer: row.dataset.customerName || profile.name || '',
+      email: row.dataset.customerEmail || profile.email || '',
+      phone: row.dataset.customerPhone || profile.phone || '',
+      requests: row.dataset.specialRequests || '',
+      preOrderItems: Array.isArray(preorderItems) ? preorderItems : [],
+      table: row.cells[1]?.textContent.trim() || '',
+      date: row.cells[2]?.textContent.trim() || '',
+      start,
+      end,
+      schedule: `${formatReservationTime(start)} – ${formatReservationTime(end)}`,
+      guests: row.cells[5]?.textContent.trim() || '',
+      status: row.cells[6]?.textContent.trim() || '',
+      fee: row.cells[7]?.textContent.trim() || '',
+      extra: row.cells[8]?.textContent.trim() || ''
+    };
+  }
+
+  function formatReservationTime(value) {
+    const match = String(value || '').match(/^\s*(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?\s*$/i);
+    if (!match) return String(value || '');
+    let hour = Number(match[1]);
+    const meridiem = match[3]?.toUpperCase() || (hour >= 12 ? 'PM' : 'AM');
+    if (match[3]) hour = (hour % 12) + (meridiem === 'PM' ? 12 : 0);
+    return `${hour % 12 || 12}:${match[2]} ${meridiem}`;
+  }
+
+  function showReservationDetails(reservation) {
+    if (!reservation) return;
+    activeTableReservation = reservation;
+    refreshActiveReservationDetails();
+    if (!tableReservationDetailDialog.open) tableReservationDetailDialog.showModal();
+  }
+
+  function refreshReservationRowActions(row) {
+    if (!row || !row.cells[9]) return;
+    const status = row.cells[6]?.textContent.trim().toLowerCase() || '';
+    const actions = row.cells[9].querySelector('.reservation-row-actions');
+    if (!actions) return;
+    const button = (label, action, kind = 'secondary', disabled = false) => `<button class="reservation-row-action ${kind}" type="button" data-reservation-action="${action}"${disabled ? ' disabled' : ''}>${label}</button>`;
+    let content = '';
+    if (status === 'pending') {
+      content = button('Review', 'review', 'primary') + button('Archive', 'archive');
+    } else if (['confirmed', 'approved', 'active'].includes(status)) {
+      content = button('Edit', 'edit', 'primary') + button('Cancel', 'cancel') + button('Archive', 'archive');
+    } else if (status === 'completed') {
+      content = button('Edit', 'edit', 'primary', true) + button('Cancel', 'cancel', 'secondary', true) + button('Archive', 'archive');
+    } else {
+      content = button('Edit', 'edit', 'primary', true) + button('Cancel', 'cancel', 'secondary', true) + button('Archive', 'archive');
+    }
+    actions.innerHTML = content;
+    actions.dataset.count = String(actions.children.length);
+    row.tabIndex = 0;
+    row.setAttribute('aria-label', `View reservation for user ${row.cells[0]?.textContent.trim() || ''}, table ${row.cells[1]?.textContent.trim() || ''}`);
+  }
+
+  function archiveReservationFromRow(row) {
+    if (!row) return;
+    reservationArchiveReturnToDetails = false;
+    const label = `Reservation for table ${row.cells[1]?.textContent.trim() || ''} on ${row.cells[2]?.textContent.trim() || ''}`;
+    requestDelete('reservationArchive', row, label);
+  }
+
+  function refreshActiveReservationDetails() {
+    const reservation = activeTableReservation;
+    if (!reservation) return;
+    document.getElementById('table-reservation-detail-customer').textContent = `User ${reservation.userId || '—'} · ${reservation.table || '—'} · ${reservation.date || '—'}`;
+    document.getElementById('detail-reservation-user-id').textContent = reservation.userId || '—';
+    document.getElementById('detail-reservation-table').textContent = reservation.table || '—';
+    document.getElementById('detail-reservation-date').textContent = reservation.date || '—';
+    document.getElementById('detail-reservation-time').textContent = reservation.schedule || `${reservation.start || ''} – ${reservation.end || ''}`;
+    document.getElementById('detail-reservation-guests').textContent = reservation.guests || '—';
+    const status = reservation.status || 'Pending';
+    document.getElementById('detail-reservation-status').innerHTML = `<span class="table-status-pill ${reservationStatusClass(status)}">${escapeHtml(status)}</span>`;
+    document.getElementById('detail-reservation-fee').textContent = reservation.fee === '—' ? '—' : `₱${reservation.fee}`;
+    document.getElementById('detail-reservation-extra').textContent = reservation.extra || '—';
+    const normalizedStatus = status.toLowerCase();
+    const pending = normalizedStatus === 'pending';
+    const accepted = ['confirmed', 'approved', 'active'].includes(normalizedStatus);
+    const completed = normalizedStatus === 'completed';
+    const rejected = normalizedStatus === 'rejected';
+    const cancelled = normalizedStatus === 'cancelled';
+    const terminal = cancelled || rejected || normalizedStatus === 'no-show';
+    document.getElementById('reject-table-reservation').hidden = !pending;
+    document.getElementById('approve-table-reservation').hidden = !pending;
+    document.getElementById('edit-table-reservation').hidden = terminal;
+    document.getElementById('edit-table-reservation').disabled = completed;
+    document.getElementById('cancel-accepted-reservation').hidden = !(accepted || completed);
+    document.getElementById('cancel-accepted-reservation').disabled = completed;
+    document.getElementById('mark-reservation-complete').hidden = !accepted;
+    document.getElementById('archive-table-reservation').hidden = !(completed || cancelled || rejected);
+  }
+
+  function updateActiveReservationStatus(status) {
+    const reservation = activeTableReservation;
+    if (!reservation) return;
+    reservation.status = status;
+    writeReservationRowStatus(reservation.rowRef, status);
+    refreshReservationRowActions(reservation.rowRef);
+    if (reservation.mockRef) reservation.mockRef.status = status;
+    if (reservation.occupantRef) reservation.occupantRef.status = status;
+    refreshActiveReservationDetails();
+    render();
+    // Rendering refreshes table rows while the detail dialog stays open.
+    refreshActiveReservationDetails();
+  }
+
+  function openReservationConfirmation(action, returnToDetails = true) {
+    const reservation = activeTableReservation;
+    if (!reservation) return;
+    reservationConfirmationAction = action;
+    reservationConfirmationReturnToDetails = returnToDetails;
+    const rejecting = action === 'reject';
+    document.getElementById('reservation-cancel-title').textContent = rejecting ? 'Reject reservation?' : 'Cancel reservation?';
+    document.getElementById('reservation-cancel-message').textContent = rejecting
+      ? 'Confirm that you want to reject this reservation request.'
+      : 'Confirm that you want to cancel this reservation.';
+    document.getElementById('reservation-cancel-note').textContent = rejecting
+      ? 'The reservation status will change to Rejected.'
+      : 'The reservation status will change to Cancelled.';
+    document.getElementById('reservation-cancel-summary-title').textContent = `User ${reservation.userId || '—'} · Table ${reservation.table || '—'}`;
+    document.getElementById('reservation-cancel-summary-details').textContent = `${reservation.date || '—'} · ${reservation.schedule || '—'} · ${reservation.guests || '—'} guests`;
+    document.getElementById('keep-reservation').textContent = rejecting ? 'Keep request' : 'Keep reservation';
+    document.getElementById('confirm-cancel-reservation').textContent = rejecting ? 'Reject reservation' : 'Cancel reservation';
+    tableReservationDetailDialog.close();
+    reservationCancelDialog.showModal();
+  }
+
+  function renderReservationPreorderDraft() {
+    const list = document.getElementById('edit-reservation-preorder-list');
+    if (!list) return;
+    list.innerHTML = reservationEditDraftItems.length
+      ? reservationEditDraftItems.map((item, index) => `<li class="reservation-edit-preorder-item"><strong>${escapeHtml(item.name)}</strong><div class="reservation-edit-preorder-controls"><button type="button" data-preorder-quantity="${index}" data-step="-1" aria-label="Decrease ${escapeHtml(item.name)} quantity">−</button><span>${Number(item.quantity) || 1}</span><button type="button" data-preorder-quantity="${index}" data-step="1" aria-label="Increase ${escapeHtml(item.name)} quantity">+</button><button type="button" data-preorder-remove="${index}" aria-label="Remove ${escapeHtml(item.name)}">Remove</button></div></li>`).join('')
+      : '<li class="reservation-edit-preorder-empty">No pre-order items.</li>';
+  }
+
+  function updateReservationPreorderOptions() {
+    const select = document.getElementById('edit-reservation-preorder-select');
+    if (!select) return;
+    const availableItems = menuItems.filter((item) => item.isAvailable !== false);
+    select.innerHTML = '<option value="">Choose dish</option>' + availableItems.map((item) => `<option value="${Number(item.id)}">${escapeHtml(item.name)}</option>`).join('');
+  }
+
+  function openReservationEdit() {
+    if (!activeTableReservation || ['completed', 'cancelled', 'rejected', 'no-show'].includes(String(activeTableReservation.status).toLowerCase())) return;
+    const reservation = activeTableReservation;
+    const toInputTime = (value, position) => {
+      const matches = Array.from(String(value || '').matchAll(/(\d{1,2}):(\d{2})\s*(AM|PM)?/gi));
+      const match = matches[position] || matches[0];
+      if (!match) return '';
+      let hour = Number(match[1]);
+      if (match[3]) { const pm = match[3].toUpperCase() === 'PM'; hour = (hour % 12) + (pm ? 12 : 0); }
+      return `${String(hour).padStart(2, '0')}:${match[2]}`;
+    };
+    const profile = reservationCustomerProfiles.get(String(reservation.userId || '').replace(/^CUST-/, '')) || {};
+    document.getElementById('table-reservation-edit-customer').textContent = `${reservation.customer || profile.name || 'Guest reservation'} · ${reservation.table || ''} · User ${reservation.userId || '—'}`;
+    document.getElementById('edit-reservation-name').value = reservation.customer || profile.name || '';
+    document.getElementById('edit-reservation-email').value = reservation.email || profile.email || '';
+    document.getElementById('edit-reservation-phone').value = reservation.phone || profile.phone || '';
+    document.getElementById('edit-reservation-requests').value = reservation.requests || '';
+    const tableSelect = document.getElementById('edit-reservation-table');
+    tableSelect.innerHTML = tables.map((table) => `<option value="${escapeHtml(table.code)}">${escapeHtml(table.code)}</option>`).join('');
+    tableSelect.value = reservation.table || '';
+    document.getElementById('edit-reservation-date').value = /^\d{4}-\d{2}-\d{2}$/.test(reservation.date || '') ? reservation.date : '';
+    document.getElementById('edit-reservation-start').value = toInputTime(reservation.start || reservation.schedule, 0);
+    document.getElementById('edit-reservation-end').value = toInputTime(reservation.end || reservation.schedule, 1);
+    document.getElementById('edit-reservation-guests').value = Number(reservation.guests) || '';
+    document.getElementById('edit-reservation-extra').value = Number(reservation.extra) || 0;
+    document.getElementById('edit-reservation-fee').value = Number(reservation.fee) || 0;
+    document.getElementById('edit-reservation-status').value = reservation.status || 'Pending';
+    document.getElementById('edit-reservation-paid').textContent = `₱${Number(reservation.fee) || 0}`;
+    reservationEditDraftItems = (Array.isArray(reservation.preOrderItems) ? reservation.preOrderItems : []).map((item) => ({
+      id: Number(item.id) || null,
+      name: String(item.name || ''),
+      quantity: Math.max(1, Number(item.quantity) || 1),
+      price: Number(item.price) || 0
+    }));
+    updateReservationPreorderOptions();
+    renderReservationPreorderDraft();
+    document.getElementById('table-reservation-edit-error').textContent = '';
+    tableReservationDetailDialog.close();
+    tableReservationEditDialog.showModal();
+  }
+
   function render() {
+    const displayTableStatus = getCurrentTableStatus;
     const counts = {
-      Reserved: tables.filter((table) => table.status === 'Reserved').length,
-      Occupied: tables.filter((table) => table.status === 'Occupied').length,
-      Available: tables.filter((table) => table.status === 'Available').length,
-      'Under Maintenance': tables.filter((table) => table.status === 'Under Maintenance').length
+      Available: tables.filter((table) => displayTableStatus(table) === 'Available').length,
+      Occupied: tables.filter((table) => displayTableStatus(table) === 'Occupied').length,
+      Reserved: tables.filter((table) => displayTableStatus(table) === 'Reserved').length,
+      'Clean-up': tables.filter((table) => displayTableStatus(table) === 'Clean-up').length
     };
     metrics.innerHTML = [
-      ['Reserved', counts.Reserved], ['Occupied', counts.Occupied], ['Available', counts.Available], ['Under Maintenance', counts['Under Maintenance']]
+      ['Available', counts.Available], ['Occupied', counts.Occupied], ['Reserved', counts.Reserved], ['Clean-up', counts['Clean-up']]
     ].map(([label, count]) => `<article class="metric-card"><strong>${count}</strong><span>${label}</span></article>`).join('');
 
-    availability.innerHTML = tables.map((table) => {
-      const occupants = table.occupants.length
-        ? `<div class="occupant-list">${table.occupants.map((person) => `<div class="occupant-row"><strong>${escapeHtml(person.name)}<br>${person.guests} ${person.guests === 1 ? 'person' : 'persons'}</strong><span>${escapeHtml(person.time)}</span></div>`).join('')}</div>`
-        : '<span class="empty-occupant">No current bookings</span>';
-      return `<article class="availability-card"><div class="availability-card-top"><h3>${escapeHtml(table.code)}</h3><span class="status-pill ${statusClass(table.status)}">${escapeHtml(table.status)}</span></div><p>${escapeHtml(table.type)} good for ${table.min}-${table.max} persons</p>${occupants}</article>`;
-    }).join('');
+    const visibleTables = tables.filter((table) => {
+      const matchesType = activeTableFilters.type === 'all' || table.type === activeTableFilters.type;
+      const matchesStatus = activeTableFilters.status === 'all' || displayTableStatus(table) === activeTableFilters.status;
+      const matchesCapacity = activeTableFilters.capacity === 'all' || `${table.min}-${table.max}` === activeTableFilters.capacity;
+      return matchesType && matchesStatus && matchesCapacity;
+    });
+    const roomTypeName = (type) => ({
+      Standard: 'Standard Room',
+      Family: 'Family Room',
+      VIP: 'VIP Function Room'
+    }[type] || type);
+    const reservationRecords = Array.from(reservationRows.querySelectorAll('tr')).map((row) => {
+      const cells = row.cells;
+      const userId = cells[0]?.textContent.trim() || '';
+      return {
+        rowRef: row,
+        userId,
+        customer: row.dataset.customerName || reservationCustomerNames.get(userId) || '',
+        table: cells[1]?.textContent.trim() || '',
+        date: cells[2]?.textContent.trim() || '',
+        start: cells[3]?.textContent.trim() || '',
+        end: cells[4]?.textContent.trim() || '',
+        schedule: `${formatReservationTime(cells[3]?.textContent.trim())} – ${formatReservationTime(cells[4]?.textContent.trim())}`,
+        guests: cells[5]?.textContent.trim() || '',
+        status: cells[6]?.textContent.trim() || '',
+        fee: cells[7]?.textContent.trim() || '',
+        extra: cells[8]?.textContent.trim() || ''
+      };
+    }).filter((reservation) => reservation.customer && reservation.status !== 'No-Show');
+    const today = localDateKey();
+    const sortedTables = [...visibleTables].sort((a, b) => Number(a.typeId || 0) - Number(b.typeId || 0) || String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
+    renderedTableReservations = [];
+    const tableReservations = new Map();
+    availability.innerHTML = sortedTables.length ? sortedTables.map((table) => {
+      const tableKey = String(table.code).replace(/\s+/g, '').toUpperCase();
+      const liveBookings = reservationRecords.filter((reservation) => String(reservation.table).replace(/\s+/g, '').toUpperCase() === tableKey && reservationDateKey(reservation.date) === today);
+      const occupantBookings = (table.occupants || []).filter((person) => person?.name).map((person) => ({
+        customer: person.name, userId: person.userId || person.user_id || '—', guests: Number(person.guests) || 0,
+        schedule: person.time || person.schedule || '—', date: person.date || '—',
+        status: person.status || 'Pending', fee: person.fee ?? '—', extra: person.extra ?? '—', table: table.code,
+        occupantRef: person, tableRef: table
+      })).filter((reservation) => reservationDateKey(reservation.date) === today);
+      const mockBookings = managerTableBookingMocks[tableKey] || [];
+      const bookings = occupantBookings.length ? occupantBookings : liveBookings.length ? liveBookings.map((reservation) => ({
+        ...reservation, table: table.code,
+        rowRef: Array.from(reservationRows.querySelectorAll('tr')).find((row) =>
+          (row.cells[0]?.textContent.trim() || '') === reservation.userId &&
+          (row.cells[1]?.textContent.trim() || '') === reservation.table &&
+          (row.cells[2]?.textContent.trim() || '') === reservation.date
+        ) || null
+      })) : usingMockTables ? mockBookings.map((booking) => ({ ...booking, userId: booking.userId || '—', date: booking.date || today, status: booking.status || 'Pending', fee: booking.fee ?? '—', extra: booking.extra ?? '—', table: table.code, mockRef: booking })).filter((reservation) => reservationDateKey(reservation.date) === today) : [];
+      bookings.forEach((reservation) => {
+        reservation.table = table.code;
+        renderedTableReservations.push(reservation);
+      });
+      tableReservations.set(tableKey, bookings);
+      return `<tr><td><strong class="table-code-label">${escapeHtml(table.code)}</strong></td><td>${escapeHtml(roomTypeName(table.type))}</td><td>${Number(table.min)}–${Number(table.max)} persons</td><td><span class="table-status-pill ${statusClass(displayTableStatus(table))}">${escapeHtml(displayTableStatus(table))}</span></td><td>${bookings.length}</td><td><div class="table-dashboard-actions"><button class="outline-button" type="button" data-view-table-reservations="${escapeHtml(table.code)}">View reservations <span aria-hidden="true">›</span></button><button class="primary-button" type="button" data-update-table-status="${escapeHtml(table.id)}">Update status</button></div></td></tr>`;
+    }).join('') : '<tr><td class="table-availability-empty" colspan="6">No tables match these filters.</td></tr>';
 
-    rows.innerHTML = tables.map((table) => `<tr><td>${escapeHtml(table.code)}</td><td>${escapeHtml(table.type)}</td><td>${table.min}–${table.max} persons</td><td><span class="status-pill ${statusClass(table.status)}">${escapeHtml(table.status)}</span></td><td><div class="action-cell"><button class="small-button edit-button" type="button" data-edit="${table.id}">Edit</button><button class="small-button delete-button" type="button" data-delete="${table.id}">Delete</button></div></td></tr>`).join('');
+    const openReservationDetail = (reservation) => {
+      if (!reservation) return;
+      activeTableReservation = reservation;
+      refreshActiveReservationDetails();
+      tableReservationDetailDialog.showModal();
+    };
+    const openTableReservations = (tableCode) => {
+      const table = tables.find((entry) => String(entry.code).replace(/\s+/g, '').toUpperCase() === String(tableCode).replace(/\s+/g, '').toUpperCase());
+      if (!table) return;
+      const status = displayTableStatus(table);
+      const reservations = tableReservations.get(String(table.code).replace(/\s+/g, '').toUpperCase()) || [];
+      document.getElementById('table-reservations-title').textContent = `${table.code} reservations`;
+      document.getElementById('table-reservations-description').textContent = `${roomTypeName(table.type)} good for ${Number(table.min)}–${Number(table.max)} persons`;
+      const statusNode = document.getElementById('table-reservations-status');
+      statusNode.className = `table-status-pill ${statusClass(status)}`;
+      statusNode.textContent = status;
+      document.getElementById('table-reservations-count').textContent = `${reservations.length} reservation${reservations.length === 1 ? '' : 's'}`;
+      document.getElementById('table-reservations-list').innerHTML = reservations.length ? reservations.map((reservation) => {
+        const index = renderedTableReservations.indexOf(reservation);
+        const name = reservation.customer || 'Guest reservation';
+        return `<tr tabindex="0" role="button" aria-label="View reservation for ${escapeHtml(name)}" data-open-room-reservation="${index}"><td><strong>${escapeHtml(name)}</strong></td><td>${Number(reservation.guests) || '—'} ${Number(reservation.guests) === 1 ? 'person' : 'persons'}</td><td>${escapeHtml(reservation.schedule || '—')}</td></tr>`;
+      }).join('') : '<tr class="table-reservations-empty"><td colspan="3">No reservations for this room or table.</td></tr>';
+      document.getElementById('table-reservations-list').querySelectorAll('[data-open-room-reservation]').forEach((row) => {
+        const openDetails = () => openReservationDetail(renderedTableReservations[Number(row.dataset.openRoomReservation)]);
+        row.addEventListener('click', openDetails);
+        row.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            openDetails();
+          }
+        });
+      });
+      tableReservationsDialog.showModal();
+    };
+    availability.querySelectorAll('[data-view-table-reservations]').forEach((button) => button.addEventListener('click', () => openTableReservations(button.dataset.viewTableReservations)));
+    availability.querySelectorAll('[data-update-table-status]').forEach((button) => button.addEventListener('click', () => openTableStatus(Number(button.dataset.updateTableStatus))));
+    rows.innerHTML = tables.map((table) => { const status = displayTableStatus(table); return `<tr><td>${escapeHtml(table.code)}</td><td>${escapeHtml(table.type)}</td><td>${table.min}–${table.max} persons</td><td><span class="status-pill ${statusClass(status)}">${escapeHtml(status)}</span></td><td><div class="action-cell"><button class="small-button edit-button" type="button" data-edit="${table.id}">Edit</button><button class="small-button table-archive-row" type="button" data-table-archive="${escapeHtml(table.id)}">Archive</button><button class="small-button delete-button" type="button" data-delete="${table.id}">Delete</button></div></td></tr>`; }).join('');
 
     rows.querySelectorAll('[data-edit]').forEach((button) => button.addEventListener('click', () => openEdit(Number(button.dataset.edit))));
     rows.querySelectorAll('[data-delete]').forEach((button) => button.addEventListener('click', () => {
       const table = tables.find((entry) => entry.id === Number(button.dataset.delete));
       if (table) requestDelete('table', table.id, `Room / table ${table.code}`);
     }));
+    rows.querySelectorAll('[data-table-archive]').forEach((button) => button.addEventListener('click', () => {
+      const table = tables.find((entry) => String(entry.id) === button.dataset.tableArchive);
+      if (table) requestDelete('tableArchive', table.id, `Room / table ${table.code}`);
+    }));
+    syncMockActionControls();
   }
+
+  tableFilterForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    activeTableFilters = {
+      type: tableFilterType.value,
+      status: tableFilterStatus.value,
+      capacity: tableFilterCapacity.value,
+    };
+    render();
+  });
+  document.getElementById('table-filter-reset').addEventListener('click', () => {
+    tableFilterType.value = 'all';
+    tableFilterStatus.value = 'all';
+    tableFilterCapacity.value = 'all';
+    activeTableFilters = { type: 'all', status: 'all', capacity: 'all' };
+    render();
+  });
+
+  const reservationDateInputs = ['reservation-date-from', 'reservation-date-to'].map((id) => document.getElementById(id));
+  const dateToLocalValue = (date) => [date.getFullYear(), String(date.getMonth() + 1).padStart(2, '0'), String(date.getDate()).padStart(2, '0')].join('-');
+  const localToday = new Date();
+  const todayValue = dateToLocalValue(localToday);
+  reservationDateInputs.forEach((input) => { input.value = todayValue; });
+  reservationFilterForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const startDate = reservationDateInputs[0].value;
+    const endDate = reservationDateInputs[1].value;
+    reservationDateInputs.forEach((input) => input.setCustomValidity(''));
+    if (startDate && endDate && startDate > endDate) {
+      reservationDateInputs[1].setCustomValidity('End date must be on or after the start date.');
+      reservationDateInputs[1].reportValidity();
+      return;
+    }
+    const selectedTable = document.getElementById('reservation-table-filter').value;
+    const selectedStatus = document.getElementById('reservation-status-filter').value;
+    reservationRows.querySelectorAll('tr').forEach((row) => {
+      const date = row.cells[2]?.textContent.trim();
+      const table = row.cells[1]?.textContent.trim();
+      const status = row.cells[6]?.textContent.trim();
+      row.hidden = Boolean((startDate && date < startDate) || (endDate && date > endDate) ||
+        (selectedTable !== 'all' && table !== selectedTable) || (selectedStatus !== 'all' && status !== selectedStatus));
+    });
+  });
+  reservationFilterForm.addEventListener('reset', () => {
+    requestAnimationFrame(() => {
+      reservationDateInputs.forEach((input) => { input.value = todayValue; input.setCustomValidity(''); });
+      reservationRows.querySelectorAll('tr').forEach((row) => { row.hidden = false; });
+    });
+  });
+
+  function renderReservationArchives() {
+    document.getElementById('reservation-archives-count').textContent = `${archivedReservations.length} archived ${archivedReservations.length === 1 ? 'reservation' : 'reservations'}`;
+    const query = document.getElementById('reservation-archives-search').value.trim().toLocaleLowerCase();
+    const selectedStatus = document.getElementById('reservation-archives-status').value;
+    const matchingReservations = archivedReservations.filter((item) => {
+      const matchesSearch = !query || `${item.userId} ${item.table} ${item.date} ${item.status}`.toLocaleLowerCase().includes(query);
+      return matchesSearch && (selectedStatus === 'all' || item.status === selectedStatus);
+    });
+    reservationArchivesRows.innerHTML = matchingReservations.length
+      ? matchingReservations.map((item) => `<tr><td>${escapeHtml(item.userId)}</td><td>${escapeHtml(item.table)}</td><td>${escapeHtml(item.date)}</td><td>${escapeHtml(item.time)}</td><td>${escapeHtml(item.status)}</td><td><button class="unarchive-button" type="button" data-restore-reservation="${item.key}">Unarchive</button></td></tr>`).join('')
+      : archivedReservations.length
+        ? '<tr class="reservation-archives-empty"><td colspan="6"><div><h3>No matching reservations</h3><p>Try another search or status.</p></div></td></tr>'
+        : '<tr class="reservation-archives-empty"><td colspan="6"><div><h3>No archived reservations yet</h3><p>Reservations you archive will appear here.</p></div></td></tr>';
+    reservationArchivesRows.querySelectorAll('[data-restore-reservation]').forEach((button) => button.addEventListener('click', () => {
+      const reservation = archivedReservations.find((item) => item.key === Number(button.dataset.restoreReservation));
+      if (!reservation) return;
+      const restoredRow = reservation.row.cloneNode(true);
+      restoredRow.hidden = false;
+      refreshReservationRowActions(restoredRow);
+      reservationRows.append(restoredRow);
+      archivedReservations = archivedReservations.filter((item) => item.key !== reservation.key);
+      render();
+      renderReservationArchives();
+    }));
+  }
+
+  function archiveReservationRow(row) {
+    if (!row) return;
+    const cells = row.cells;
+    const start = cells[3]?.textContent.trim() || '';
+    const end = cells[4]?.textContent.trim() || '';
+    archivedReservations.push({
+      key: Date.now() + Math.floor(Math.random() * 1000),
+      userId: cells[0]?.textContent.trim() || '',
+      table: cells[1]?.textContent.trim() || '',
+      date: cells[2]?.textContent.trim() || '',
+      time: `${start} – ${end}`,
+      status: cells[6]?.textContent.trim() || '',
+      row: row.cloneNode(true)
+    });
+    row.remove();
+    render();
+    renderReservationArchives();
+  }
+
+  reservationRows.querySelectorAll('tr').forEach(refreshReservationRowActions);
+  reservationRows.addEventListener('click', (event) => {
+    const row = event.target.closest('tr');
+    if (!row || !reservationRows.contains(row)) return;
+    const actionButton = event.target.closest('[data-reservation-action]');
+    if (actionButton) {
+      event.stopPropagation();
+      if (actionButton.disabled) return;
+      activeTableReservation = reservationRecordFromRow(row);
+      const action = actionButton.dataset.reservationAction;
+      if (action === 'review') showReservationDetails(activeTableReservation);
+      if (action === 'edit') openReservationEdit();
+      if (action === 'cancel') openReservationConfirmation('cancel', false);
+      if (action === 'archive') archiveReservationFromRow(row);
+      return;
+    }
+    showReservationDetails(reservationRecordFromRow(row));
+  });
+  reservationRows.addEventListener('keydown', (event) => {
+    if (event.target !== event.target.closest('tr')) return;
+    if (!['Enter', ' '].includes(event.key)) return;
+    event.preventDefault();
+    showReservationDetails(reservationRecordFromRow(event.target));
+  });
+  document.getElementById('reservation-archives-button').addEventListener('click', () => {
+    document.getElementById('reservation-archives-search').value = '';
+    document.getElementById('reservation-archives-status').value = 'all';
+    renderReservationArchives();
+    reservationArchivesDialog.showModal();
+  });
+  document.getElementById('reservation-archives-search').addEventListener('input', renderReservationArchives);
+  document.getElementById('reservation-archives-status').addEventListener('change', renderReservationArchives);
+  document.getElementById('close-reservation-archives').addEventListener('click', () => reservationArchivesDialog.close());
+  reservationArchivesDialog.addEventListener('click', (event) => { if (event.target === reservationArchivesDialog) reservationArchivesDialog.close(); });
+  document.getElementById('close-table-reservation-detail').addEventListener('click', () => tableReservationDetailDialog.close());
+  document.getElementById('close-table-reservation-detail-footer').addEventListener('click', () => tableReservationDetailDialog.close());
+  tableReservationDetailDialog.addEventListener('click', (event) => { if (event.target === tableReservationDetailDialog) tableReservationDetailDialog.close(); });
+  document.getElementById('edit-table-reservation').addEventListener('click', openReservationEdit);
+  document.getElementById('approve-table-reservation').addEventListener('click', () => updateActiveReservationStatus('Confirmed'));
+  document.getElementById('reject-table-reservation').addEventListener('click', () => openReservationConfirmation('reject'));
+  document.getElementById('mark-reservation-complete').addEventListener('click', () => updateActiveReservationStatus('Completed'));
+  document.getElementById('cancel-accepted-reservation').addEventListener('click', () => {
+    openReservationConfirmation('cancel');
+  });
+  document.getElementById('keep-reservation').addEventListener('click', () => reservationCancelDialog.close());
+  document.getElementById('confirm-cancel-reservation').addEventListener('click', () => {
+    reservationCancelDialog.close();
+    updateActiveReservationStatus(reservationConfirmationAction === 'reject' ? 'Rejected' : 'Cancelled');
+  });
+  reservationCancelDialog.addEventListener('click', (event) => {
+    if (event.target === reservationCancelDialog) reservationCancelDialog.close();
+  });
+  reservationCancelDialog.addEventListener('close', () => {
+    if (reservationConfirmationReturnToDetails && activeTableReservation && !tableReservationDetailDialog.open && !tableReservationEditDialog.open && !deleteDialog.open) tableReservationDetailDialog.showModal();
+    reservationConfirmationReturnToDetails = true;
+  });
+  document.getElementById('archive-table-reservation').addEventListener('click', () => {
+    const reservation = activeTableReservation;
+    if (!reservation) return;
+    let row = reservation.rowRef;
+    if (!row) {
+      row = document.createElement('tr');
+      const cells = [reservation.userId, reservation.table, reservation.date, reservation.start || '', reservation.end || '', reservation.guests, reservation.status, reservation.fee, reservation.extra, ''];
+      cells.forEach((value) => { const cell = document.createElement('td'); cell.textContent = String(value ?? ''); row.append(cell); });
+    }
+    row.__tableReservationSource = reservation;
+    const label = `Reservation for table ${reservation.table || ''} on ${reservation.date || ''}`;
+    reservationArchiveReturnToDetails = true;
+    tableReservationDetailDialog.close();
+    requestDelete('reservationArchive', row, label);
+  });
+  tableReservationsDialog.addEventListener('click', (event) => { if (event.target === tableReservationsDialog) tableReservationsDialog.close(); });
+  document.getElementById('close-table-reservations').addEventListener('click', () => tableReservationsDialog.close());
+  document.getElementById('close-table-status').addEventListener('click', () => tableStatusDialog.close());
+  document.getElementById('cancel-table-status').addEventListener('click', () => tableStatusDialog.close());
+  tableStatusDialog.addEventListener('click', (event) => { if (event.target === tableStatusDialog) tableStatusDialog.close(); });
+  document.getElementById('table-status-form').addEventListener('submit', (event) => {
+    event.preventDefault();
+    const table = tables.find((entry) => Number(entry.id) === Number(activeStatusTableId));
+    const selected = document.querySelector('#table-status-form [name="new_table_status"]:checked');
+    if (!table || !selected) return;
+    if (!allowedTableStatuses(getCurrentTableStatus(table)).includes(selected.value)) return;
+    const key = String(table.code).replace(/\s+/g, '').toUpperCase();
+    tableStatusOverrides.set(key, selected.value);
+    table.status = selected.value;
+    tableStatusDialog.close();
+    render();
+  });
+  const returnToReservationDetails = () => {
+    tableReservationEditDialog.close();
+    if (activeTableReservation) tableReservationDetailDialog.showModal();
+  };
+  document.getElementById('close-table-reservation-edit').addEventListener('click', returnToReservationDetails);
+  document.getElementById('cancel-table-reservation-edit').addEventListener('click', returnToReservationDetails);
+  tableReservationEditDialog.addEventListener('click', (event) => { if (event.target === tableReservationEditDialog) tableReservationEditDialog.close(); });
+  tableReservationEditForm.addEventListener('click', (event) => {
+    const quantityButton = event.target.closest('[data-preorder-quantity]');
+    const removeButton = event.target.closest('[data-preorder-remove]');
+    if (quantityButton) {
+      const index = Number(quantityButton.dataset.preorderQuantity);
+      const item = reservationEditDraftItems[index];
+      if (!item) return;
+      item.quantity = Math.max(1, (Number(item.quantity) || 1) + Number(quantityButton.dataset.step || 0));
+      renderReservationPreorderDraft();
+    }
+    if (removeButton) {
+      reservationEditDraftItems.splice(Number(removeButton.dataset.preorderRemove), 1);
+      renderReservationPreorderDraft();
+    }
+  });
+  document.getElementById('add-reservation-preorder').addEventListener('click', () => {
+    const select = document.getElementById('edit-reservation-preorder-select');
+    const item = menuItems.find((entry) => Number(entry.id) === Number(select.value));
+    if (!item) return;
+    const existing = reservationEditDraftItems.find((entry) => Number(entry.id) === Number(item.id));
+    if (existing) existing.quantity += 1;
+    else reservationEditDraftItems.push({ id: Number(item.id), name: item.name, quantity: 1, price: Number(item.price) || 0 });
+    select.value = '';
+    renderReservationPreorderDraft();
+  });
+  tableReservationEditForm.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const reservation = activeTableReservation;
+    if (!reservation) return;
+    const date = document.getElementById('edit-reservation-date').value;
+    const start = document.getElementById('edit-reservation-start').value;
+    const end = document.getElementById('edit-reservation-end').value;
+    const guests = Number(document.getElementById('edit-reservation-guests').value);
+    const status = document.getElementById('edit-reservation-status').value;
+    const extra = Number(document.getElementById('edit-reservation-extra').value) || 0;
+    const fee = Number(document.getElementById('edit-reservation-fee').value) || 0;
+    const tableCode = document.getElementById('edit-reservation-table').value;
+    const customerName = document.getElementById('edit-reservation-name').value.trim();
+    const customerEmail = document.getElementById('edit-reservation-email').value.trim();
+    const customerPhone = document.getElementById('edit-reservation-phone').value.trim();
+    const specialRequests = document.getElementById('edit-reservation-requests').value.trim();
+    const error = document.getElementById('table-reservation-edit-error');
+    error.textContent = '';
+    if (!guests || !tableCode) {
+      error.textContent = 'Choose a room or table and enter at least one guest.';
+      return;
+    }
+    if (start && end && start >= end) {
+      error.textContent = 'End time must be after the start time.';
+      return;
+    }
+    const oldCode = String(reservation.table || '').replace(/\s+/g, '').toUpperCase();
+    const newCode = String(tableCode).replace(/\s+/g, '').toUpperCase();
+    const newTable = tables.find((table) => String(table.code).replace(/\s+/g, '').toUpperCase() === newCode);
+    const formatTime = (value) => value ? `${value}:00` : '';
+    const oldMock = reservation.mockRef;
+    const oldOccupant = reservation.occupantRef;
+    const oldTable = reservation.tableRef;
+    if (oldMock && oldCode !== newCode) {
+      managerTableBookingMocks[oldCode] = (managerTableBookingMocks[oldCode] || []).filter((item) => item !== oldMock);
+      managerTableBookingMocks[newCode] ||= [];
+      managerTableBookingMocks[newCode].push(oldMock);
+      reservation.mockRef = oldMock;
+    }
+    if (oldOccupant && oldTable && newTable && oldTable !== newTable) {
+      oldTable.occupants = (oldTable.occupants || []).filter((person) => person !== oldOccupant);
+      newTable.occupants ||= [];
+      newTable.occupants.push(oldOccupant);
+      reservation.tableRef = newTable;
+    }
+    reservation.date = date || reservation.date || '—';
+    reservation.start = start ? formatTime(start) : reservation.start;
+    reservation.end = end ? formatTime(end) : reservation.end;
+    reservation.schedule = start || end ? `${formatReservationTime(reservation.start)} – ${formatReservationTime(reservation.end)}` : reservation.schedule;
+    reservation.table = tableCode;
+    reservation.customer = customerName;
+    reservation.email = customerEmail;
+    reservation.phone = customerPhone;
+    reservation.requests = specialRequests;
+    reservation.preOrderItems = reservationEditDraftItems.map((item) => ({ ...item }));
+    reservation.guests = guests;
+    reservation.extra = extra;
+    reservation.fee = fee.toFixed(2);
+    reservation.status = status;
+    if (reservation.mockRef) Object.assign(reservation.mockRef, { name: customerName, email: customerEmail, phone: customerPhone, requests: specialRequests, preOrderItems: reservation.preOrderItems, date: reservation.date, guests, schedule: reservation.schedule, status, fee: reservation.fee, extra });
+    if (reservation.occupantRef) Object.assign(reservation.occupantRef, { name: customerName, email: customerEmail, phone: customerPhone, requests: specialRequests, preOrderItems: reservation.preOrderItems, date: reservation.date, guests, time: reservation.schedule, schedule: reservation.schedule, status, fee: reservation.fee, extra });
+    if (reservation.rowRef) {
+      reservation.rowRef.dataset.customerName = customerName;
+      reservation.rowRef.dataset.customerEmail = customerEmail;
+      reservation.rowRef.dataset.customerPhone = customerPhone;
+      reservation.rowRef.dataset.specialRequests = specialRequests;
+      reservation.rowRef.dataset.preorderItems = JSON.stringify(reservation.preOrderItems);
+      reservation.rowRef.cells[1].textContent = tableCode;
+      reservation.rowRef.cells[2].textContent = reservation.date;
+      reservation.rowRef.cells[3].textContent = reservation.start || '';
+      reservation.rowRef.cells[4].textContent = reservation.end || '';
+      reservation.rowRef.cells[5].textContent = String(guests);
+      writeReservationRowStatus(reservation.rowRef, status);
+      reservation.rowRef.cells[7].textContent = reservation.fee;
+      reservation.rowRef.cells[8].textContent = String(extra);
+      refreshReservationRowActions(reservation.rowRef);
+    }
+    tableReservationEditDialog.close();
+    refreshActiveReservationDetails();
+    tableReservationDetailDialog.showModal();
+    render();
+    refreshActiveReservationDetails();
+  });
 
   function openEdit(id) {
     const table = tables.find((item) => item.id === id);
     if (!table) return;
     editingId = id;
+    dialog.classList.remove('adding');
     document.getElementById('edit-dialog-kicker').textContent = 'Edit Room / Table';
     document.getElementById('table-edit-title').textContent = 'Edit Room / Table';
+    form.querySelector('[type="submit"]').textContent = 'Save Changes';
     document.getElementById('table-edit-summary').textContent = `${table.code} · ${table.type}`;
     codeInput.value = table.code;
     setTableTypeOptions(table.typeId);
     minInput.value = table.min;
     maxInput.value = table.max;
-    statusInput.value = table.status;
+    setTableStatusChoices(getCurrentTableStatus(table));
     formError.textContent = '';
     dialog.showModal();
   }
 
   function openAdd() {
     editingId = null;
+    dialog.classList.add('adding');
     document.getElementById('edit-dialog-kicker').textContent = 'Add Room / Table';
     document.getElementById('table-edit-title').textContent = 'Add Room / Table';
+    form.querySelector('[type="submit"]').textContent = 'Save';
     document.getElementById('table-edit-summary').textContent = 'Enter the new room or table details.';
     form.reset();
     codeInput.value = '';
     setTableTypeOptions(tableTypes[0]?.id);
+    statusInput.replaceChildren(...['Available', 'Reserved', 'Occupied', 'Clean-up'].map((status) => new Option(status, status)));
     statusInput.value = 'Available';
     formError.textContent = '';
     dialog.showModal();
@@ -476,17 +1864,35 @@
       formError.textContent = 'Choose a valid room or table type.';
       return;
     }
-    const saveButton = form.querySelector('[type="submit"]');
-    saveButton.disabled = true;
-    try {
-      await recordsRequest({ action: 'save', kind: 'table', id: editingId || 0, code, typeId, min, max, status: statusInput.value });
-      dialog.close();
-      await loadManagerRecords();
-    } catch (error) {
-      formError.textContent = error.message;
-    } finally {
-      saveButton.disabled = false;
+    const type = tableTypes.find((item) => item.id === typeId);
+    const existing = tables.find((table) => Number(table.id) === Number(editingId));
+    const selectedStatus = statusInput.value;
+    if (existing && !allowedTableStatuses(getCurrentTableStatus(existing)).includes(selectedStatus)) {
+      formError.textContent = 'Choose a status allowed from the table’s current status.';
+      return;
     }
+    const normalizedCode = code.replace(/\s+/g, '').toUpperCase();
+    const duplicate = tables.some((table) => String(table.code).replace(/\s+/g, '').toUpperCase() === normalizedCode && Number(table.id) !== Number(editingId));
+    if (duplicate) {
+      formError.textContent = 'That room or table code is already in use.';
+      return;
+    }
+    const updated = {
+      ...(existing || { id: Math.max(0, ...tables.map((table) => Number(table.id) || 0)) + 1, fee: Number(type.fee) || 0, occupants: [] }),
+      code: normalizedCode,
+      typeId,
+      type: type.name,
+      min,
+      max,
+      status: selectedStatus,
+    };
+    if (existing) {
+      tables = tables.map((table) => Number(table.id) === Number(editingId) ? updated : table);
+      tableStatusOverrides.set(String(updated.code).replace(/\s+/g, '').toUpperCase(), selectedStatus);
+    }
+    else tables = [...tables, updated];
+    dialog.close();
+    render();
   });
 
   document.getElementById('add-table-button').addEventListener('click', openAdd);
@@ -494,23 +1900,76 @@
   document.getElementById('cancel-edit-dialog').addEventListener('click', () => dialog.close());
   document.getElementById('confirm-delete-button').addEventListener('click', confirmDelete);
   document.getElementById('cancel-delete-button').addEventListener('click', () => {
+    const returnToReservation = pendingDelete?.type === 'reservationArchive' && reservationArchiveReturnToDetails && activeTableReservation;
     pendingDelete = null;
+    reservationArchiveReturnToDetails = false;
     deleteDialog.close();
+    if (returnToReservation) tableReservationDetailDialog.showModal();
   });
-  deleteDialog.addEventListener('close', () => { pendingDelete = null; });
+  deleteDialog.addEventListener('close', () => {
+    const returnToReservation = pendingDelete?.type === 'reservationArchive' && reservationArchiveReturnToDetails && activeTableReservation;
+    pendingDelete = null;
+    reservationArchiveReturnToDetails = false;
+    if (returnToReservation) tableReservationDetailDialog.showModal();
+  });
   deleteDialog.addEventListener('click', (event) => {
     if (event.target === deleteDialog) deleteDialog.close();
   });
   document.getElementById('add-staff-button').addEventListener('click', openStaffAdd);
   document.getElementById('close-staff-dialog').addEventListener('click', () => staffDialog.close());
   document.getElementById('cancel-staff-dialog').addEventListener('click', () => staffDialog.close());
-  document.getElementById('close-customer-dialog').addEventListener('click', () => customerDialog.close());
-  document.getElementById('customer-dialog-close-button').addEventListener('click', () => customerDialog.close());
-  document.getElementById('cancel-inquiry-reply').addEventListener('click', () => customerDialog.close());
+  [['staff-password', 'staff-password-toggle'], ['staff-confirm-password', 'staff-confirm-password-toggle']].forEach(([inputId, buttonId]) => {
+    const passwordInput = document.getElementById(inputId);
+    const toggle = document.getElementById(buttonId);
+    toggle.addEventListener('click', () => {
+      const showPassword = passwordInput.type === 'password';
+      passwordInput.type = showPassword ? 'text' : 'password';
+      toggle.setAttribute('aria-pressed', String(showPassword));
+      toggle.setAttribute('aria-label', showPassword ? 'Hide password' : 'Show password');
+      toggle.title = showPassword ? 'Hide password' : 'Show password';
+    });
+  });
+  customerDialogBack.addEventListener('click', () => customerDialog.close());
+  customerDialogReplyAction.addEventListener('click', () => setInquiryReplyMode(true));
+  inquiryDialogTabs.querySelectorAll('[data-inquiry-tab]').forEach((button) => {
+    button.addEventListener('click', () => setInquiryReplyMode(button.dataset.inquiryTab === 'reply'));
+  });
   document.getElementById('add-menu-item-button').addEventListener('click', openMenuAdd);
-  document.getElementById('close-menu-dialog').addEventListener('click', () => menuDialog.close());
   document.getElementById('cancel-menu-dialog').addEventListener('click', () => menuDialog.close());
-  document.getElementById('close-order-dialog').addEventListener('click', () => orderDialog.close());
+  menuPhotoChooseButton.addEventListener('click', () => menuPhotoInput.click());
+  menuPhotoRemoveButton.addEventListener('click', () => {
+    menuPhotoChanged = true;
+    menuPhotoInput.value = '';
+    setMenuPhotoPreview('');
+  });
+  menuPhotoInput.addEventListener('change', () => {
+    const file = menuPhotoInput.files?.[0];
+    if (!file) return;
+    const formMessage = document.getElementById('menu-form-error');
+    if (!file.type.startsWith('image/')) {
+      formMessage.textContent = 'Choose an image file for the dish photo.';
+      menuPhotoInput.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      formMessage.textContent = 'Choose a dish photo smaller than 5 MB.';
+      menuPhotoInput.value = '';
+      return;
+    }
+    const reader = new FileReader();
+    reader.addEventListener('load', () => {
+      menuPhotoChanged = true;
+      setMenuPhotoPreview(typeof reader.result === 'string' ? reader.result : '');
+      formMessage.textContent = '';
+    });
+    reader.addEventListener('error', () => {
+      formMessage.textContent = 'The dish photo could not be opened. Choose another image.';
+    });
+    reader.readAsDataURL(file);
+  });
+  orderDialog.addEventListener('click', (event) => {
+    if (event.target.id === 'close-order-dialog') orderDialog.close();
+  });
   menuForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const name = document.getElementById('menu-name').value.trim();
@@ -532,7 +1991,17 @@
     const saveButton = document.getElementById('menu-save-button');
     saveButton.disabled = true;
     try {
+      if (usingMockMenu) {
+        formMessage.textContent = 'This dish could not be saved. Please try again.';
+        return;
+      }
       await recordsRequest({ action: 'save', kind: 'menu', id: editingMenuId || 0, name, description, categoryId, prepMinutes, price, isAvailable });
+      if (menuPhotoChanged) {
+        const originalKey = normalizedMenuPhotoKey(editingMenuOriginalName);
+        const updatedKey = normalizedMenuPhotoKey(name);
+        if (originalKey && originalKey !== updatedKey) menuPhotoOverrides.delete(originalKey);
+        menuPhotoOverrides.set(updatedKey, activeMenuPhotoPreview || null);
+      }
       menuDialog.close();
       await loadManagerRecords();
     } catch (error) {
@@ -541,14 +2010,22 @@
       saveButton.disabled = false;
     }
   });
-  inquiryReplyForm.addEventListener('submit', (event) => {
+  inquiryReplyForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const inquiry = inquiries.find((item) => item.id === activeInquiryId);
     if (!inquiry) return;
-    inquiry.reply = document.getElementById('inquiry-reply-text').value.trim();
-    inquiry.status = 'Replied';
-    renderCustomers();
-    customerDialog.close();
+    const reply = document.getElementById('inquiry-reply-text').value.trim();
+    const sendButton = document.getElementById('customer-dialog-send-reply');
+    sendButton.disabled = true;
+    try {
+      await recordsRequest({ action: 'reply', kind: 'inquiries', id: Number(inquiry.recordId), reply });
+      await loadManagerRecords();
+      customerDialog.close();
+    } catch (error) {
+      document.getElementById('customer-dialog-error').textContent = error.message;
+    } finally {
+      sendButton.disabled = false;
+    }
   });
   staffForm.addEventListener('submit', (event) => {
     event.preventDefault();
@@ -556,26 +2033,36 @@
     const email = document.getElementById('staff-email').value.trim();
     const role = document.getElementById('staff-role').value;
     const status = document.getElementById('staff-status').value;
+    const phone = document.getElementById('staff-phone').value.trim();
+    const password = document.getElementById('staff-password').value;
+    const confirmPassword = document.getElementById('staff-confirm-password').value;
     const formMessage = document.getElementById('staff-form-error');
-    const duplicate = staffAccounts.some((staff) => staff.id !== editingStaffId && staff.email.toLowerCase() === email.toLowerCase());
-    if (duplicate) {
-      formMessage.textContent = 'That email is already in use.';
+    const saveButton = staffForm.querySelector('[type="submit"]');
+    if (!role) {
+      formMessage.textContent = 'Select whether this account is for a staff member or manager.';
       return;
     }
-    if (editingStaffId) {
-      staffAccounts = staffAccounts.map((staff) => staff.id === editingStaffId ? { ...staff, fullname, email, role, status } : staff);
-    } else {
-      const prefix = role === 'Manager' ? 'MAN-' : 'STA-';
-      let sequence = 1;
-      let id = prefix + String(sequence).padStart(3, '0');
-      while (staffAccounts.some((staff) => staff.id === id)) {
-        sequence += 1;
-        id = prefix + String(sequence).padStart(3, '0');
-      }
-      staffAccounts.push({ id, fullname, email, role, status });
+    if (!editingStaffId && (password.length < 8 || !/\d/.test(password))) {
+      formMessage.textContent = 'Use at least 8 characters, including a number.';
+      return;
     }
-    renderStaff();
-    staffDialog.close();
+    if (!editingStaffId && password !== confirmPassword) {
+      formMessage.textContent = 'The passwords do not match.';
+      return;
+    }
+    saveButton.disabled = true;
+    if (usingMockStaff) {
+      formMessage.textContent = 'This account could not be saved. Please try again.';
+      saveButton.disabled = false;
+      return;
+    }
+    void recordsRequest({ action: 'save', kind: 'account', id: editingStaffId || 0, fullname, email, phone, password, role, status })
+      .then(async () => {
+        staffDialog.close();
+        await loadManagerRecords();
+      })
+      .catch((error) => { formMessage.textContent = error.message; })
+      .finally(() => { saveButton.disabled = false; });
   });
   document.querySelectorAll('[data-manager-tab]').forEach((tab) => tab.addEventListener('click', () => {
     const selectedView = tab.dataset.managerTab;
@@ -590,6 +2077,10 @@
     });
     window.scrollTo(0, 0);
   }));
+  const requestedManagerTab = new URLSearchParams(window.location.search).get('tab');
+  if (requestedManagerTab) {
+    document.querySelector('[data-manager-tab="' + CSS.escape(requestedManagerTab) + '"]')?.click();
+  }
   renderOrders();
   renderStaff();
   renderCustomers();

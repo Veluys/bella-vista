@@ -18,7 +18,7 @@
 .menu-dialog-item h3{margin:0;color:#392720;font:600 16px/1.35 var(--serif)}
 .menu-dialog-item p{margin:12px 0 0;color:#79685a;font:400 12px/1.6 var(--sans)}
 .menu-dialog-availability{flex:0 0 auto;padding:5px 13px;border-radius:999px;font:600 9px var(--sans);white-space:nowrap}
-.menu-dialog-availability.is-available{background:#eeeee1;color:#565b40}
+.menu-dialog-availability.is-available{background:#e4efe1;color:#416b43}
 .menu-dialog-availability.is-unavailable{background:#f4e5e1;color:#8a3430}
 .menu-dialog-price{flex:0 0 auto;color:#8e0004;font:600 15px var(--serif);white-space:nowrap}
 .menu-dialog-message{margin:24px 4px;color:#6f5b4a;font:400 14px/1.6 var(--sans);text-align:center}

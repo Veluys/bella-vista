@@ -60,6 +60,7 @@
 .step-action{min-width:132px;height:48px;padding:0 20px;font-size:13px}
 .field-grid{gap:18px}
 .field{gap:8px;font-size:12px}
+.field-hint{margin-top:-3px;color:#806f5d;font-size:10px;font-weight:400;opacity:.72;line-height:1.4}
 .field input,.field textarea,.field select{min-height:48px;padding:11px 13px;border-radius:7px;font-size:13px}
 .field textarea{min-height:92px}
 .table-choice-grid{gap:12px;max-height:390px}
@@ -84,10 +85,6 @@
 .payment-choice{min-height:78px;padding:15px;border-radius:10px}
 .payment-choice strong{font-size:13px}
 .payment-choice small{font-size:11px}
-.payment-choice.is-disabled{border-color:#dedede;background:#eeeeee;color:#969696;cursor:not-allowed;filter:grayscale(1);opacity:.62}
-.payment-choice.is-disabled strong,.payment-choice.is-disabled small{color:#8b8b8b}
-.payment-choice.is-disabled input{cursor:not-allowed}
-.payment-choice.is-disabled:has(input:checked){border-color:#dedede;background:#eeeeee}
 .payment-calculation{gap:9px;margin-top:20px;padding-top:15px}
 .payment-calculation div{font-size:12px}
 .service-message{margin:16px 0;padding:15px 18px;font-size:13px}
@@ -109,7 +106,6 @@
  .date-guest-layout{grid-template-columns:minmax(0,1fr) 210px}
  .menu-list{max-height:560px}
 }
-.field input[readonly]{background:#f1ece4;color:#6f6459;cursor:not-allowed}
 @media(max-width:680px){
  .res-header{height:76px;padding:0 16px}
  .res-brand{gap:7px}
@@ -204,13 +200,37 @@
  .menu-card strong{font-size:12px}
  .table-choice strong{font-size:14px}
 }
+
+/* Reservation payment choice: plan first, then payment method. */
+.payment-section-label{margin:15px 0 9px;color:#49372c;font-size:12px;font-weight:600}
+.payment-option-grid{gap:11px}
+.payment-choice{min-height:74px;padding:14px 15px}
+.payment-choice{transition:background .16s,border-color .16s,color .16s,box-shadow .16s}
+.payment-choice:hover:not(:has(input:checked)){border-color:#c8ad78;background:#f3eadc}
+.payment-choice:has(input:checked){border-color:#850006;background:#850006;color:#fff;box-shadow:0 3px 8px #85000624}
+.payment-choice:has(input:checked) strong,
+.payment-choice:has(input:checked) small,
+.payment-choice:has(input:checked) .payment-choice-amount{color:#fff}
+.payment-choice strong{font-size:12px}
+.payment-choice small{font-size:10px;line-height:1.45}
+.payment-choice-amount{flex:0 0 auto;margin-left:auto;color:#850006;font-size:14px;font-weight:600;white-space:nowrap}
+.payment-method-section[hidden]{display:none}
+.payment-method-grid .payment-choice{min-height:64px}
+.payment-calculation .payment-total-row{margin-top:3px;padding-top:10px;border-top:1px solid #dacebb;color:#49372c;font-weight:600}
+.payment-calculation .payment-total-row b{color:#850006}
+@media(max-width:680px){
+ .payment-section-label{font-size:12px}
+ .payment-choice{min-height:68px;padding:12px}
+ .payment-choice small{font-size:10px}
+ .payment-choice-amount{font-size:12px}
+}
 .res-header nav a[hidden]{display:none}
 .reservation-grid.is-confirmation{display:block}
 .reservation-grid.is-confirmation .step-panel{min-height:0;padding:0;border:0;background:transparent;box-shadow:none}
 .confirmation-page{display:grid;gap:18px}
 .confirmation-banner{min-height:164px;display:flex;flex-direction:column;justify-content:center;padding:24px 30px;border:1px solid #805339;border-radius:17px;background:linear-gradient(115deg,#512b27,#311d1b);color:#fbf4e9}
-.confirmation-banner>span{color:#e2c278;font-size:10px;font-weight:600;letter-spacing:.18em}
-.confirmation-banner h2{margin:16px 0 18px;font:600 clamp(25px,3vw,34px)/1.25 var(--serif)}
+.confirmation-banner>span{color:#e2c278;font-size:12px;font-weight:600;letter-spacing:.18em}
+.confirmation-banner h2{margin:14px 0 14px;font:600 clamp(29px,3.2vw,38px)/1.25 var(--serif)}
 
 /* Keep the reservation steps close to their progress line, like the design. */
 .progress-wrap{width:min(700px,100%);padding-bottom:0}
@@ -252,16 +272,18 @@
 .menu-category-group>header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid #dfd2c0;color:#33221d}
 .menu-category-group>header h3{margin:0;font:600 20px/1.25 var(--serif)}
 .menu-category-group>header span{flex:0 0 auto;color:#766555;font-size:10px}
-.menu-category-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.menu-card{min-width:0;min-height:0;padding:10px;overflow:hidden;border:1px solid #e0d4c2;border-radius:11px;background:#fffdfa}
+.menu-category-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));grid-auto-rows:1fr;gap:12px}
+.menu-card{display:flex;min-width:0;min-height:330px;height:100%;flex-direction:column;padding:10px;overflow:hidden;border:1px solid #e0d4c2;border-radius:11px;background:#fffdfa}
 .menu-card-image{display:block;width:100%;height:146px;object-fit:cover;border-radius:8px;background:#eee5d7}
-.menu-card-content{display:flex;min-height:130px;flex-direction:column;padding:10px 2px 1px}
-.menu-card-content>strong{font:600 14px/1.35 var(--sans);color:#33221d}
-.menu-card-content>p{flex:1 0 auto;min-height:34px;margin:7px 0;color:#766555;font-size:10px;line-height:1.55}
-.menu-prep-time{margin:2px 0 10px;color:#806f5d;font-size:9px}
+.menu-card-content{position:relative;display:flex;min-height:0;flex:1;flex-direction:column;padding:10px 2px 1px}
+.menu-card-content>strong{min-height:20px;font:600 14px/1.35 var(--sans);color:#33221d}
+.menu-card-content>p.menu-description{display:-webkit-box;min-height:31px;max-height:31px;margin:7px 0 0;overflow:hidden;color:#766555;font-size:10px;line-height:1.55;-webkit-box-orient:vertical;-webkit-line-clamp:2}
+.menu-card-content>p.menu-description.expanded{position:absolute;z-index:3;top:36px;right:0;left:0;display:block;max-height:120px!important;padding:9px 10px;border:1px solid #dfd2c0;border-radius:7px;background:#fffdfa;box-shadow:0 8px 20px #0003;overflow:auto!important;-webkit-line-clamp:unset}
+.menu-see-more{position:relative;z-index:4;align-self:flex-start;margin:2px 0 0;padding:0;border:0;background:transparent;color:#850006;font-size:9px;font-weight:600;cursor:pointer}
+.menu-prep-time{margin:auto 0 10px;color:#806f5d;font-size:9px}
 .menu-card-foot{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:8px;margin-top:auto}
 .menu-price{color:#850006;font-size:12px;font-weight:700;white-space:nowrap}
-.menu-availability{justify-self:center;padding:4px 8px;border-radius:99px;background:#eeeddf;color:#686548;font-size:9px;white-space:nowrap}
+.menu-availability{justify-self:center;padding:4px 8px;border-radius:99px;background:#e4efe1;color:#416b43;font-size:9px;white-space:nowrap}
 .menu-availability.is-unavailable{background:#f5e5df;color:#850006}
 .menu-add-button{min-width:74px;min-height:32px;padding:0 10px;font-size:10px}
 .menu-add-button:disabled{background:#eee5d7;color:#806f5d;cursor:not-allowed}
@@ -272,9 +294,8 @@
 @media(max-width:900px){
   .menu-category-grid{gap:9px}
   .menu-card-image{height:120px}
-  .menu-card-foot{grid-template-columns:auto auto;justify-content:space-between}
-  .menu-availability{grid-column:1;grid-row:2;justify-self:start}
-  .menu-card-foot>.qty-control,.menu-card-foot>.menu-add-button{grid-column:2;grid-row:1 / span 2}
+  .menu-card-foot{grid-template-columns:auto auto auto;justify-content:space-between;gap:5px}
+  .menu-availability{justify-self:center}
 }
 @media(max-width:680px){
   .preorder-search{margin-top:10px}
@@ -283,28 +304,27 @@
   .menu-filters select{padding:0 6px;font-size:9px}
   .menu-category-group>header h3{font-size:17px}
   .menu-category-grid{grid-template-columns:1fr;gap:10px}
-  .menu-card{display:grid;grid-template-columns:minmax(105px,38%) minmax(0,1fr);gap:10px;padding:8px}
+ .menu-card{display:grid;min-height:177px;height:auto;grid-template-columns:minmax(105px,38%) minmax(0,1fr);gap:10px;padding:8px}
   .menu-card-image{height:100%;min-height:145px}
   .menu-card-content{min-height:145px;padding:3px 0}
   .menu-card-content>strong{font-size:12px}
   .menu-card-content>p{font-size:9px}
-  .menu-card-foot{grid-template-columns:1fr auto}
-  .menu-availability{grid-column:1;grid-row:2}
-  .menu-card-foot>.qty-control,.menu-card-foot>.menu-add-button{grid-column:2;grid-row:1 / span 2}
+  .menu-card-foot{grid-template-columns:auto auto auto;justify-content:space-between;gap:4px}
+  .menu-add-button{min-width:58px;padding:0 7px}
 }
-.confirmation-banner p{margin:0;color:#cbbcaf;font-size:11px}
+.confirmation-banner p{margin:0;color:#cbbcaf;font-size:14px;line-height:1.5}
 .confirmation-receipt{padding:24px 28px 20px;border:1px solid #d5bc82;border-radius:17px;background:#fbf7f0;color:#33221d;box-shadow:0 10px 28px #0003}
 .confirmation-receipt-head{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;padding-bottom:16px;border-bottom:1px solid #dfd3c3}
 .confirmation-receipt-head>div{display:grid;gap:7px}
-.confirmation-receipt-head span,.confirmation-details span{color:#806f5d;font-size:10px}
-.confirmation-receipt-head strong{font:600 23px var(--serif)}
+.confirmation-receipt-head span,.confirmation-details span{color:#806f5d;font-size:12px}
+.confirmation-receipt-head strong{font:600 25px var(--serif)}
 .confirmation-receipt-head .confirmation-paid{text-align:right}
-.confirmation-receipt-head .confirmation-paid strong{color:#960008;font:600 22px var(--sans)}
+.confirmation-receipt-head .confirmation-paid strong{color:#960008;font:600 24px var(--sans)}
 .confirmation-details{display:grid;grid-template-columns:1fr 1fr;gap:17px 30px;padding:17px 0}
 .confirmation-details>div{display:grid;align-content:start;gap:5px;min-width:0}
-.confirmation-details strong{color:#33221d;font-size:11px;font-weight:500;line-height:1.55}
+.confirmation-details strong{color:#33221d;font-size:15px;font-weight:500;line-height:1.5}
 .confirmation-details .confirmation-preorder{grid-column:1/-1}
-.confirmation-cancel-note{margin:0;padding:13px 0;border-top:1px solid #dfd3c3;color:#806f5d;font-size:10px}
+.confirmation-cancel-note{margin:0;padding:13px 0;border-top:1px solid #dfd3c3;color:#806f5d;font-size:12px}
 .confirmation-actions{display:flex;justify-content:space-between;gap:14px;padding-top:5px}
 .confirmation-actions button{width:min(34%,260px);min-height:43px;padding:0 18px;border:0;border-radius:7px;font:600 10px var(--sans);text-transform:uppercase;cursor:pointer}
 .confirmation-secondary{background:#eee5d7;color:#554539}
@@ -315,13 +335,87 @@
 @media(max-width:680px){
  .confirmation-page{gap:12px}
  .confirmation-banner{min-height:140px;padding:20px 18px;border-radius:12px}
- .confirmation-banner h2{margin:12px 0;font-size:24px}
+ .confirmation-banner>span{font-size:10px}
+ .confirmation-banner h2{margin:12px 0;font-size:27px}
+ .confirmation-banner p{font-size:12px}
  .confirmation-receipt{padding:18px 16px 15px;border-radius:12px}
- .confirmation-receipt-head strong{font-size:18px}
- .confirmation-receipt-head .confirmation-paid strong{font-size:17px}
+ .confirmation-receipt-head strong{font-size:20px}
+ .confirmation-receipt-head .confirmation-paid strong{font-size:19px}
  .confirmation-details{gap:14px 12px}
- .confirmation-details span,.confirmation-receipt-head span{font-size:9px}
- .confirmation-details strong{font-size:10px}
+ .confirmation-details span,.confirmation-receipt-head span{font-size:11px}
+ .confirmation-details strong{font-size:13px}
+ .confirmation-cancel-note{font-size:11px}
  .confirmation-actions{gap:8px}
  .confirmation-actions button{width:50%;min-height:42px;padding:0 9px;font-size:9px}
+}
+.policy-dialog::backdrop{background:rgba(8,6,5,.72);backdrop-filter:blur(3px)}
+
+/* Reservation time and table picker */
+.reservation-grid.time-table-only{grid-template-columns:minmax(0,1.28fr) minmax(300px,.88fr);justify-content:space-between;gap:26px;align-items:start}
+.reservation-grid.time-table-only .step-panel{width:100%;min-height:0;padding:22px 22px 20px}
+.reservation-grid.time-table-only .summary-panel{min-height:0;padding:22px 24px 20px}
+.reservation-grid.time-table-only .panel-title{font-size:17px}
+.reservation-time-picker{display:grid;gap:7px;margin:0 0 15px}
+.reservation-time-row{display:grid;grid-template-columns:minmax(120px,29%) minmax(0,1fr);align-items:center;gap:14px;color:#766555;font-size:12px}
+.reservation-time-controls{display:grid;grid-template-columns:minmax(0,1fr) 94px;gap:9px;min-width:0}
+.reservation-time-select-wrap{position:relative;display:block;min-width:0}
+.reservation-time-controls select,.reservation-time-controls input{width:100%;height:32px;min-width:0;padding:0 38px 0 12px;border:1px solid #ddcfbb;border-radius:8px;outline:none;background:#fffdfa;color:#49372c;font:500 13px var(--sans)}
+.reservation-time-controls select{appearance:none;text-align:center;cursor:pointer}
+.reservation-time-controls select:focus{border-color:#a87552;box-shadow:0 0 0 3px #a8755222}
+.reservation-time-controls input[readonly]{background:#fffdfa;text-align:center}
+.reservation-time-chevron{position:absolute;top:2px;right:2px;bottom:2px;display:grid;width:26px;place-items:center;border-left:1px solid #e1d4c1;border-radius:0 6px 6px 0;background:#eee5d7;color:#850006;font-size:15px;line-height:1;pointer-events:none}
+.reservation-period-toggle,.reservation-period-display{display:flex;align-items:center;justify-content:center;gap:0;overflow:hidden;border:1px solid #ddcfbb;border-radius:9px;background:#eee5d7}
+.reservation-period-toggle button,.reservation-period-display span{display:grid;flex:1;place-items:center;height:30px;border:0;background:transparent;color:#766555;font-size:10px;font-weight:500}
+.reservation-period-toggle button{cursor:pointer}
+.reservation-period-toggle button.active,.reservation-period-display span.active{border-radius:7px;background:#e3d4bd;color:#39271e;font-weight:600}
+.reservation-time-hint{margin:0 0 0 calc(29% + 14px);color:#887966;font-size:9px}
+.reservation-table-section{margin-top:4px}
+.reservation-table-section>.panel-title{margin-bottom:10px}
+.reservation-table-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 10px}
+.reservation-table-card{display:flex;min-width:0;min-height:32px;align-items:center;justify-content:space-between;gap:12px;padding:5px 10px;border:1px solid #ddcfbb;border-radius:8px;background:#eee5d7;color:#49372c;text-align:left;cursor:pointer;transition:background .15s,border-color .15s,box-shadow .15s}
+.reservation-table-card>span{overflow:hidden;font-size:11px;font-weight:500;text-overflow:ellipsis;white-space:nowrap}
+.reservation-table-card>small{flex:0 0 auto;color:#806f5d;font-size:9px}
+.reservation-table-card:hover{border-color:#c4a878;background:#f3eadc}
+.reservation-table-card.selected{border-color:#850006;background:#850006;color:#fff;box-shadow:0 0 0 2px #85000624}
+.reservation-table-card.selected>small{color:rgba(255,255,255,.78)}
+.reservation-table-card.vip-table-card{grid-column:1/-1}
+.reservation-table-prompt{margin:0;padding:14px;border:1px dashed #d8c8b1;border-radius:9px;color:#806f5d;font-size:11px;line-height:1.5;text-align:center}
+.time-table-only .action-row{margin-top:15px}
+.time-table-only .step-action{height:36px}
+.reservation-time-picker{gap:12px;margin-bottom:16px}
+.reservation-time-row{grid-template-columns:minmax(120px,29%) minmax(0,1fr);gap:14px}
+.reservation-time-select-wrap{position:relative;display:block;min-width:0}
+.reservation-time-select-wrap select{display:block;width:100%;height:42px;min-width:0;padding:0 42px 0 14px;border:1px solid #ddcfbb;border-radius:8px;outline:none;appearance:none;background:#fffdfa;color:#49372c;font:500 13px var(--sans);cursor:pointer}
+.reservation-time-readonly{display:block;width:100%;height:42px;min-width:0;padding:0 14px;border:1px solid #ddcfbb;border-radius:8px;outline:none;background:#f3ede4;color:#49372c;font:500 13px var(--sans);cursor:default}
+.reservation-time-select-wrap select:focus{border-color:#a87552;box-shadow:0 0 0 3px #a8755222}
+.reservation-time-select-wrap .reservation-time-chevron{position:absolute;top:2px;right:2px;bottom:2px;display:grid;width:30px;place-items:center;border-left:1px solid #e1d4c1;border-radius:0 6px 6px 0;background:#eee5d7;color:#850006;font-size:15px;pointer-events:none}
+.reservation-time-hint{margin:0 0 0 calc(29% + 14px);color:#887966;font-size:10px}
+.reservation-details-fields{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:14px 16px}
+.reservation-surname-field,.reservation-first-name-field,.reservation-middle-name-field{grid-column:span 2}
+.reservation-email-field{grid-column:span 4}
+.reservation-phone-field{grid-column:span 2}
+.reservation-notes-field{grid-column:1/-1}
+.reservation-details-fields .field input{min-height:42px}
+.reservation-details-fields .field textarea{min-height:100px;resize:vertical}
+.reservation-details-fields .optional-label{color:#897866;font-size:10px;font-weight:400}
+@media(max-width:680px){
+ .reservation-grid.time-table-only{grid-template-columns:minmax(0,1fr)}
+ .reservation-grid.time-table-only .step-panel{padding:22px 17px}
+ .reservation-time-row{grid-template-columns:minmax(82px,25%) minmax(0,1fr);gap:8px}
+ .reservation-time-select-wrap select,.reservation-time-readonly{height:38px;padding:0 9px;font-size:12px}
+ .reservation-time-hint{margin-left:calc(25% + 8px)}
+ .reservation-table-grid{gap:8px}
+ .reservation-table-card{min-height:34px;padding:6px 8px}
+ .reservation-table-card>span{font-size:10px}
+ .reservation-table-card>small{font-size:9px}
+ .reservation-details-fields{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+ .reservation-surname-field,.reservation-first-name-field{grid-column:span 1}
+ .reservation-middle-name-field,.reservation-email-field,.reservation-phone-field,.reservation-notes-field{grid-column:1/-1}
+}
+@media(max-width:420px){
+ .reservation-grid.time-table-only .step-panel{padding:20px 13px}
+ .reservation-time-row{grid-template-columns:1fr;gap:5px}
+ .reservation-time-hint{margin-left:0}
+ .reservation-table-grid{grid-template-columns:1fr}
+ .reservation-table-card.vip-table-card{grid-column:auto}
 }
