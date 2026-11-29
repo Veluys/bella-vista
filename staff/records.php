@@ -85,7 +85,7 @@ try {
         ];
     }
 
-    $reservationStmt = $conn->prepare("SELECT r.reservation_id, r.cust_id, r.table_id, t.table_code, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, TRIM(CONCAT_WS(' ', NULLIF(TRIM(c.firstname), ''), NULLIF(TRIM(c.middlename), ''), NULLIF(TRIM(c.surname), ''))) AS customer_name, COALESCE(rp.charged_fee, 0) AS charged_fee, tt.max_capacity FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id JOIN customers c ON c.cust_id = r.cust_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id WHERE r.reservation_date = ? AND t.is_archived = 0 ORDER BY t.table_code, r.start_time, r.reservation_id");
+    $reservationStmt = $conn->prepare("SELECT r.reservation_id, r.cust_id, r.table_id, t.table_code, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, TRIM(CONCAT_WS(' ', NULLIF(TRIM(c.firstname), ''), NULLIF(TRIM(c.middlename), ''), NULLIF(TRIM(c.surname), ''))) AS customer_name, COALESCE(rp.charged_fee, 0) AS charged_fee, tt.max_capacity FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id JOIN customers c ON c.cust_id = r.cust_id LEFT JOIN (SELECT reservation_id, MAX(charged_fee) AS charged_fee FROM reservations_payment GROUP BY reservation_id) rp ON rp.reservation_id = r.reservation_id WHERE r.reservation_date = ? AND t.is_archived = 0 ORDER BY t.table_code, r.start_time, r.reservation_id");
     $reservationStmt->bind_param('s', $today);
     $reservationStmt->execute();
     $reservationResult = $reservationStmt->get_result();

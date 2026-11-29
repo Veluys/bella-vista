@@ -336,8 +336,8 @@ requireRole('manager');
         <aside class="reservation-edit-preorder">
           <div class="reservation-edit-preorder-heading"><h3>Pre-order</h3><div class="reservation-edit-add-row"><select id="edit-reservation-preorder-select" aria-label="Choose a dish to add"><option value="">Choose dish</option></select><button class="primary-button" id="add-reservation-preorder" type="button" aria-label="Add dish">+</button></div></div>
           <ul id="edit-reservation-preorder-list" class="reservation-edit-preorder-list"></ul>
-          <div class="reservation-edit-paid"><span>Paid today · read only</span><strong id="edit-reservation-paid">₱0.00</strong></div>
-          <p class="reservation-edit-payment-note">Payment history stays unchanged when editing reservation details.</p>
+          <div class="reservation-edit-paid"><span>Paid to date</span><strong id="edit-reservation-paid">₱0.00</strong></div>
+          <p class="reservation-edit-payment-note">Saving changes will record any additional payment or refund for the selected table fee.</p>
         </aside>
       </div>
       <p class="table-reservation-edit-error" id="table-reservation-edit-error" role="alert"></p>

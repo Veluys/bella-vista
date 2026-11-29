@@ -229,7 +229,7 @@ function listRecords(mysqli $conn): array
         }
     }
 
-    $reservationStmt = $conn->prepare("SELECT r.reservation_id, r.cust_id, TRIM(CONCAT_WS(' ', NULLIF(TRIM(c.firstname), ''), NULLIF(TRIM(c.middlename), ''), NULLIF(TRIM(c.surname), ''))) AS fullname, c.email, c.phone_num, r.table_id, t.table_code, tt.table_type_name, tt.max_capacity, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, r.notes, r.edit_frequency, COALESCE(rp.paid_amount, 0) AS paid_amount FROM reservations r JOIN customers c ON c.cust_id = r.cust_id JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
+    $reservationStmt = $conn->prepare("SELECT r.reservation_id, r.cust_id, TRIM(CONCAT_WS(' ', NULLIF(TRIM(c.firstname), ''), NULLIF(TRIM(c.middlename), ''), NULLIF(TRIM(c.surname), ''))) AS fullname, c.email, c.phone_num, r.table_id, t.table_code, tt.table_type_name, tt.max_capacity, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, r.notes, r.edit_frequency, GREATEST(COALESCE(rp.total_paid, 0) - COALESCE(refunds.total_refunded, 0), 0) AS paid_amount FROM reservations r JOIN customers c ON c.cust_id = r.cust_id JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN (SELECT reservation_id, SUM(paid_amount) AS total_paid FROM reservations_payment GROUP BY reservation_id) rp ON rp.reservation_id = r.reservation_id LEFT JOIN (SELECT reservation_id, SUM(refund_amount) AS total_refunded FROM reservations_refund GROUP BY reservation_id) refunds ON refunds.reservation_id = r.reservation_id ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
     $reservationStmt->execute();
     $reservationResult = $reservationStmt->get_result();
     $reservations = [];
@@ -668,7 +668,7 @@ try {
             $rejectEdit('This preorder can no longer be changed.');
         }
 
-        $tableStmt = $conn->prepare('SELECT t.table_id, t.table_code, t.is_archived, tt.max_capacity FROM `tables` t JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE t.table_id = ? FOR UPDATE');
+        $tableStmt = $conn->prepare('SELECT t.table_id, t.table_code, t.is_archived, tt.max_capacity, tt.reservation_fee FROM `tables` t JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE t.table_id = ? FOR UPDATE');
         $tableStmt->bind_param('i', $tableId);
         $tableStmt->execute();
         $table = $tableStmt->get_result()->fetch_assoc();
@@ -744,6 +744,42 @@ try {
                     $paymentInsert->execute();
                 }
             }
+        }
+
+        $paymentRowsStmt = $conn->prepare('SELECT payment_id, paid_amount FROM reservations_payment WHERE reservation_id = ? FOR UPDATE');
+        $paymentRowsStmt->bind_param('i', $reservationId);
+        $paymentRowsStmt->execute();
+        $previousPaymentsCents = 0;
+        $paymentRowsResult = $paymentRowsStmt->get_result();
+        while ($paymentRow = $paymentRowsResult->fetch_assoc()) {
+            $previousPaymentsCents += (int)round((float)$paymentRow['paid_amount'] * 100);
+        }
+        $refundRowsStmt = $conn->prepare('SELECT refund_id, refund_amount FROM reservations_refund WHERE reservation_id = ? FOR UPDATE');
+        $refundRowsStmt->bind_param('i', $reservationId);
+        $refundRowsStmt->execute();
+        $previousRefundsCents = 0;
+        $refundRowsResult = $refundRowsStmt->get_result();
+        while ($refundRow = $refundRowsResult->fetch_assoc()) {
+            $previousRefundsCents += (int)round((float)$refundRow['refund_amount'] * 100);
+        }
+        $previouslyPaidCents = max(0, $previousPaymentsCents - $previousRefundsCents);
+        $currentBillCents = (int)round((float)$table['reservation_fee'] * 100);
+        $refundDifferenceCents = max(0, $previouslyPaidCents - $currentBillCents);
+        $additionalPaymentCents = max(0, $currentBillCents - $previouslyPaidCents);
+        $paymentDateTime = (new DateTimeImmutable('now', $bookingTimezone))->format('Y-m-d H:i:s');
+
+        if ($refundDifferenceCents > 0) {
+            $refundAmount = number_format($refundDifferenceCents / 100, 2, '.', '');
+            $refundStmt = $conn->prepare('INSERT INTO reservations_refund (reservation_id, refund_datetime, refund_amount) VALUES (?, ?, ?)');
+            $refundStmt->bind_param('iss', $reservationId, $paymentDateTime, $refundAmount);
+            $refundStmt->execute();
+        }
+        if ($additionalPaymentCents > 0) {
+            $chargedFee = number_format($currentBillCents / 100, 2, '.', '');
+            $additionalPaid = number_format($additionalPaymentCents / 100, 2, '.', '');
+            $paymentInsert = $conn->prepare("INSERT INTO reservations_payment (reservation_id, charged_fee, paid_amount, pay_method, pay_datetime) VALUES (?, ?, ?, 'cashless', ?)");
+            $paymentInsert->bind_param('isss', $reservationId, $chargedFee, $additionalPaid, $paymentDateTime);
+            $paymentInsert->execute();
         }
 
         $conn->commit();

@@ -126,12 +126,14 @@ CREATE TABLE `customer_accounts` (
 );
 
 CREATE TABLE `reservations_payment` (
+  `payment_id` int AUTO_INCREMENT,
   `reservation_id` int,
   `charged_fee` DECIMAL(10,2) NOT NULL CHECK (charged_fee >= 0),
   `paid_amount` DECIMAL(10,2) NOT NULL CHECK (paid_amount >= 0),
   `pay_method` ENUM('cash', 'cashless') NOT NULL,
   `pay_datetime` DATETIME NOT NULL,
-  PRIMARY KEY (`reservation_id`),
+  PRIMARY KEY (`payment_id`),
+  INDEX `idx_reservations_payment_reservation` (`reservation_id`, `pay_datetime`),
   FOREIGN KEY (`reservation_id`)
       REFERENCES `reservations`(`reservation_id`)
       ON DELETE CASCADE

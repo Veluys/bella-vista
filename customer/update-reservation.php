@@ -159,11 +159,22 @@ try {
     $currentBillCents = max($feeCents, $foodBillCents);
     $targetPaidCents = $currentBillCents;
 
-    $paymentStmt = $conn->prepare('SELECT paid_amount FROM reservations_payment WHERE reservation_id = ? LIMIT 1 FOR UPDATE');
+    $paymentStmt = $conn->prepare('SELECT payment_id, paid_amount FROM reservations_payment WHERE reservation_id = ? FOR UPDATE');
     $paymentStmt->bind_param('i', $reservationId);
     $paymentStmt->execute();
-    $reservationPayment = $paymentStmt->get_result()->fetch_assoc();
-    $previouslyPaidCents = (int)round((float)($reservationPayment['paid_amount'] ?? 0) * 100);
+    $paymentRows = $paymentStmt->get_result();
+    $previouslyPaidCents = 0;
+    while ($paymentRow = $paymentRows->fetch_assoc()) {
+        $previouslyPaidCents += (int)round((float)$paymentRow['paid_amount'] * 100);
+    }
+    $existingRefundStmt = $conn->prepare('SELECT refund_id, refund_amount FROM reservations_refund WHERE reservation_id = ? FOR UPDATE');
+    $existingRefundStmt->bind_param('i', $reservationId);
+    $existingRefundStmt->execute();
+    $refundRows = $existingRefundStmt->get_result();
+    while ($refundRow = $refundRows->fetch_assoc()) {
+        $previouslyPaidCents -= (int)round((float)$refundRow['refund_amount'] * 100);
+    }
+    $previouslyPaidCents = max(0, $previouslyPaidCents);
     $chargeCents = max(0, $targetPaidCents - $previouslyPaidCents);
     $refundCents = max(0, $previouslyPaidCents - $targetPaidCents);
     if ($refundCents > 0) {
@@ -210,16 +221,11 @@ try {
         $insertOrderPayment->execute();
     }
 
-    $paidAmount = number_format($targetPaidCents / 100, 2, '.', '');
     $chargeAmount = number_format($chargeCents / 100, 2, '.', '');
-    if ($reservationPayment) {
-        $updatePayment = $conn->prepare('UPDATE reservations_payment SET charged_fee = ?, paid_amount = ?, pay_datetime = IF(? > 0, ?, pay_datetime) WHERE reservation_id = ?');
-        $chargeCentsParam = $chargeCents;
-        $updatePayment->bind_param('ssisi', $chargeAmount, $paidAmount, $chargeCentsParam, $nowString, $reservationId);
-        $updatePayment->execute();
-    } else {
+    if ($chargeCents > 0) {
+        $currentBill = number_format($targetPaidCents / 100, 2, '.', '');
         $insertPayment = $conn->prepare("INSERT INTO reservations_payment (reservation_id, charged_fee, paid_amount, pay_method, pay_datetime) VALUES (?, ?, ?, 'cashless', ?)");
-        $insertPayment->bind_param('isss', $reservationId, $chargeAmount, $paidAmount, $nowString);
+        $insertPayment->bind_param('isss', $reservationId, $currentBill, $chargeAmount, $nowString);
         $insertPayment->execute();
     }
 
@@ -237,7 +243,7 @@ try {
         'tableType' => (string)$table['table_type_name'],
         'tableLabel' => (string)$table['table_type_name'] . ' ' . (string)$table['table_code'],
         'paymentAmount' => (float)$chargeAmount,
-        'paidAmount' => (float)$paidAmount,
+        'paidAmount' => (float)number_format($targetPaidCents / 100, 2, '.', ''),
         'refundAmount' => (float)number_format($refundCents / 100, 2, '.', ''),
         'items' => array_map(static fn($item) => ['id' => $item['id'], 'quantity' => $item['quantity']], $pricedItems),
     ]]);

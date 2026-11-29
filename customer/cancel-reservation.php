@@ -63,13 +63,27 @@ try {
         respond(['success' => false, 'error' => 'Reservations can only be cancelled more than 24 hours before their start time.'], 409);
     }
 
-    $paymentStmt = $conn->prepare('SELECT paid_amount FROM reservations_payment WHERE reservation_id = ? FOR UPDATE');
+    $paymentStmt = $conn->prepare('SELECT payment_id, paid_amount FROM reservations_payment WHERE reservation_id = ? FOR UPDATE');
     $paymentStmt->bind_param('i', $reservationId);
     $paymentStmt->execute();
-    $payment = $paymentStmt->get_result()->fetch_assoc();
+    $paymentRows = $paymentStmt->get_result();
+    $payment = false;
+    $paidCents = 0;
+    while ($paymentRow = $paymentRows->fetch_assoc()) {
+        $payment = true;
+        $paidCents += (int)round((float)$paymentRow['paid_amount'] * 100);
+    }
+    $refundCheckStmt = $conn->prepare('SELECT refund_id, refund_amount FROM reservations_refund WHERE reservation_id = ? FOR UPDATE');
+    $refundCheckStmt->bind_param('i', $reservationId);
+    $refundCheckStmt->execute();
+    $refundRows = $refundCheckStmt->get_result();
+    while ($refundRow = $refundRows->fetch_assoc()) {
+        $paidCents -= (int)round((float)$refundRow['refund_amount'] * 100);
+    }
+    $paidCents = max(0, $paidCents);
 
     if ($payment) {
-        $refundAmount = (string)$payment['paid_amount'];
+        $refundAmount = number_format($paidCents / 100, 2, '.', '');
         $refundStmt = $conn->prepare('INSERT INTO reservations_refund (reservation_id, refund_datetime, refund_amount) VALUES (?, ?, ?)');
         $refundStmt->bind_param('iss', $reservationId, $nowString, $refundAmount);
         $refundStmt->execute();
@@ -83,12 +97,6 @@ try {
         $conn->close();
         respond(['success' => false, 'error' => 'This reservation could not be cancelled. Reload and try again.'], 409);
     }
-    if ($payment) {
-        $clearPaymentStmt = $conn->prepare('UPDATE reservations_payment SET charged_fee = 0.00, paid_amount = 0.00 WHERE reservation_id = ?');
-        $clearPaymentStmt->bind_param('i', $reservationId);
-        $clearPaymentStmt->execute();
-    }
-
     $conn->commit();
     $conn->close();
     respond(['success' => true]);
