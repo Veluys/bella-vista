@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/auth.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -32,7 +32,7 @@ try {
     }
 
     $conn->close();
-    respond(['success' => true, 'items' => $items]);
+    respond(['success' => true, 'csrfToken' => csrfToken(), 'items' => $items]);
 } catch (mysqli_sql_exception $exception) {
     if (isset($conn) && $conn instanceof mysqli) {
         $conn->close();

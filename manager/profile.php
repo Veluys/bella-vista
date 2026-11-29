@@ -3,6 +3,9 @@ require_once __DIR__ . '/../includes/auth.php';
 requireRole('manager');
 $managerAccountId = (int)($_SESSION['account_id'] ?? 0);
 $managerName = (string)($_SESSION['fullname'] ?? 'Manager');
+$managerSurname = (string)($_SESSION['surname'] ?? '');
+$managerFirstname = (string)($_SESSION['firstname'] ?? '');
+$managerMiddlename = (string)($_SESSION['middlename'] ?? '');
 ?>
 <!doctype html>
 <html lang="en">
@@ -62,8 +65,8 @@ $managerName = (string)($_SESSION['fullname'] ?? 'Manager');
       </form>
     </section>
   </main>
-  <script>window.MANAGER_PROFILE_ACCOUNT_ID = <?= json_encode($managerAccountId) ?>; window.MANAGER_PROFILE_NAME = <?= json_encode($managerName, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
+  <script>window.MANAGER_PROFILE_ACCOUNT_ID = <?= json_encode($managerAccountId) ?>; window.MANAGER_PROFILE_NAME = <?= json_encode($managerName, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>; window.MANAGER_PROFILE_SURNAME = <?= json_encode($managerSurname, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>; window.MANAGER_PROFILE_FIRSTNAME = <?= json_encode($managerFirstname, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>; window.MANAGER_PROFILE_MIDDLENAME = <?= json_encode($managerMiddlename, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
   <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="profile.js?v=2" charset="utf-8" defer></script>
+  <script src="profile.js?v=3" charset="utf-8" defer></script>
 </body>
 </html>

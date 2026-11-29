@@ -75,7 +75,9 @@ requireRole('staff');
           <p id="staff-profile-meta"></p>
         </header>
         <form class="staff-profile-form" id="staff-profile-form">
-          <label class="staff-profile-field staff-profile-full-name">Full name<input id="staff-profile-name" autocomplete="name" maxlength="255" placeholder="Last Name, First Name, Middle Initial" title="Enter Last Name, First Name, Middle Initial." required><small class="field-hint">Enter Last Name, First Name, Middle Initial.</small></label>
+          <label class="staff-profile-field">Surname<input id="staff-profile-surname" autocomplete="family-name" maxlength="255" required></label>
+          <label class="staff-profile-field">First name<input id="staff-profile-firstname" autocomplete="given-name" maxlength="255" required></label>
+          <label class="staff-profile-field">Middle name<input id="staff-profile-middlename" autocomplete="additional-name" maxlength="255"></label>
           <label class="staff-profile-field">Email address<input id="staff-profile-email" type="email" maxlength="255" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}" data-validation-message="Enter an email with @ and a domain ending, such as name@example.com." autocomplete="email" placeholder="Enter your email address" title="Enter a valid email address, such as name@example.com." required></label>
           <label class="staff-profile-field">Phone number<input id="staff-profile-phone" type="tel" minlength="10" maxlength="11" pattern="[0-9]{10,11}" data-validation-message="Enter 10 or 11 digits, using numbers only." inputmode="numeric" autocomplete="tel" placeholder="09XXXXXXXXX" title="Enter 10 or 11 digits, using numbers only."></label>
           <label class="staff-profile-field">Role<input id="staff-profile-role" value="Staff" readonly></label>
@@ -185,8 +187,8 @@ requireRole('staff');
     </div>
   </dialog>
 
-  <script>window.STAFF_PROFILE_ACCOUNT_ID = <?= json_encode((int)($_SESSION['account_id'] ?? 0)) ?>; window.STAFF_PROFILE_NAME = <?= json_encode((string)($_SESSION['fullname'] ?? 'Staff'), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
+  <script>window.STAFF_PROFILE_ACCOUNT_ID = <?= json_encode((int)($_SESSION['account_id'] ?? 0)) ?>; window.STAFF_PROFILE_SURNAME = <?= json_encode((string)($_SESSION['surname'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>; window.STAFF_PROFILE_FIRSTNAME = <?= json_encode((string)($_SESSION['firstname'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>; window.STAFF_PROFILE_MIDDLENAME = <?= json_encode((string)($_SESSION['middlename'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
   <script src="../js/form-validation.js?v=2" defer></script>
-  <script src="staff.js?v=8" defer></script>
+  <script src="staff.js?v=9" defer></script>
 </body>
 </html>

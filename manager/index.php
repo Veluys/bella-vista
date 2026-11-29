@@ -358,12 +358,13 @@ requireRole('manager');
             <div class="reservation-edit-fields">
               <div class="reservation-edit-row">
                 <label>Date<input id="edit-reservation-date" type="date"></label>
-                <label>Room / table<select id="edit-reservation-table"></select></label>
+                <label>Reservation time<select id="edit-reservation-time-slot" required></select></label>
               </div>
               <div class="reservation-edit-row">
-                <label>Reservation time<select id="edit-reservation-time-slot" required></select></label>
+                <label>Room / table<select id="edit-reservation-table"></select></label>
                 <label>Number of guests<input id="edit-reservation-guests" type="number" min="1" required><small id="edit-reservation-guests-hint"></small></label>
               </div>
+              <label class="reservation-edit-wide">Reservation status<select id="edit-reservation-status" required></select></label>
               <label class="reservation-edit-wide">Special requests<textarea id="edit-reservation-requests" rows="2" placeholder="Add dietary needs or other requests..."></textarea></label>
             </div>
           </section>
@@ -439,7 +440,9 @@ requireRole('manager');
       <div class="account-edit-fields">
         <p class="account-id-note" id="staff-id-note" hidden>Account ID is generated automatically.</p>
         <label class="form-field" id="staff-account-id-field"><span class="account-field-label"><span>Account ID</span><small>Read only</small></span><input id="staff-account-id" name="account_id" readonly></label>
-        <label class="form-field">Full Name<input id="staff-fullname" name="fullname" maxlength="255" placeholder="Enter full name" title="Enter Last Name, First Name, Middle Initial." required><small class="field-hint">Enter Last Name, First Name, Middle Initial.</small></label>
+        <label class="form-field">Surname<input id="staff-surname" name="surname" maxlength="255" autocomplete="family-name" required></label>
+        <label class="form-field">First name<input id="staff-firstname" name="firstname" maxlength="255" autocomplete="given-name" required></label>
+        <label class="form-field">Middle name<input id="staff-middlename" name="middlename" maxlength="255" autocomplete="additional-name"></label>
         <label class="form-field">Email<input id="staff-email" name="email" type="email" maxlength="255" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}" data-validation-message="Enter an email with @ and a domain ending, such as name@example.com." title="Enter a valid email address, such as name@example.com." required></label>
         <label class="form-field">Role<select id="staff-role" name="role" required><option value="">Select role</option><option value="Staff">Staff</option><option value="Manager">Manager</option></select></label>
         <label class="form-field">Status<select id="staff-status" name="status" required><option>Active</option><option>Inactive</option></select></label>
@@ -523,6 +526,6 @@ requireRole('manager');
   <script>window.MANAGER_CURRENT_ACCOUNT_ID = <?= json_encode((int)($_SESSION['account_id'] ?? 0)) ?>;</script>
   <script src="manager-mock-data.js?v=1" charset="utf-8" defer></script>
   <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="manager.js?v=58" charset="utf-8" defer></script>
+  <script src="manager.js?v=61" charset="utf-8" defer></script>
 </body>
 </html>

@@ -28,7 +28,9 @@ CREATE TABLE `menu_items` (
 
 CREATE TABLE `customers` (
   `cust_id` int AUTO_INCREMENT,
-  `fullname` varchar(255) NOT NULL,
+  `surname` varchar(255) NOT NULL,
+  `firstname` varchar(255) NOT NULL,
+  `middlename` varchar(255),
   `email` varchar(255) NOT NULL,
   `phone_num` varchar(11) NOT NULL,
   PRIMARY KEY (`cust_id`)
@@ -168,7 +170,9 @@ CREATE TABLE `internal_roles` (
 CREATE TABLE `internal_users` (
   `user_id` int AUTO_INCREMENT,
   `role_id` int NOT NULL,
-  `fullname` varchar(255) NOT NULL,
+  `surname` varchar(255) NOT NULL,
+  `firstname` varchar(255) NOT NULL,
+  `middlename` varchar(255),
   `is_present` BOOLEAN NOT NULL,
   `email` varchar(255) NOT NULL,
   `phone_num` varchar(11) NOT NULL,

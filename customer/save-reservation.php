@@ -21,7 +21,10 @@ if (!verifyCsrfToken((string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
 $input = json_decode((string)file_get_contents('php://input'), true);
 if (!is_array($input)) respond(['success' => false, 'error' => 'Reservation details are missing.'], 400);
 
-$name = trim((string)($input['name'] ?? ''));
+$surname = trim((string)($input['surname'] ?? ''));
+$firstName = trim((string)($input['firstname'] ?? ''));
+$middleName = trim((string)($input['middlename'] ?? ''));
+$name = trim(implode(' ', array_filter([$firstName, $middleName, $surname], static fn($part) => $part !== '')));
 $email = trim((string)($input['email'] ?? ''));
 $phone = preg_replace('/\D+/', '', (string)($input['phone'] ?? ''));
 $notes = trim((string)($input['notes'] ?? ''));
@@ -40,7 +43,8 @@ $today = new DateTimeImmutable('today', $bookingTimezone);
 $tomorrow = $today->modify('+1 day');
 $lastBookableDate = $today->modify('+1 month');
 
-if ((!$isAccountBooking && ($name === '' || strlen($name) > 255 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255
+if ((!$isAccountBooking && ($surname === '' || $firstName === '' || mb_strlen($surname) > 255 || mb_strlen($firstName) > 255 || mb_strlen($middleName) > 255
+    || $name === '' || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255
     || strlen($phone) < 7 || strlen($phone) > 11)) || strlen($notes) > 65535
     || !$parsedDate || ($dateErrors && ($dateErrors['warning_count'] || $dateErrors['error_count']))
     || $parsedDate->format('Y-m-d') !== $date || $parsedDate < $tomorrow || $parsedDate > $lastBookableDate
@@ -79,7 +83,7 @@ try {
 
     if ($isAccountBooking) {
         $signedInCustomerId = (int)$_SESSION['user_id'];
-        $customerStmt = $conn->prepare('SELECT cust_id, email, fullname, phone_num FROM customers WHERE cust_id = ? LIMIT 1');
+        $customerStmt = $conn->prepare("SELECT cust_id, email, surname, firstname, middlename, TRIM(CONCAT_WS(' ', NULLIF(TRIM(firstname), ''), NULLIF(TRIM(middlename), ''), NULLIF(TRIM(surname), ''))) AS fullname, phone_num FROM customers WHERE cust_id = ? LIMIT 1");
         $customerStmt->bind_param('i', $signedInCustomerId);
         $customerStmt->execute();
         $customer = $customerStmt->get_result()->fetch_assoc();
@@ -88,6 +92,9 @@ try {
         }
         $customerId = (int)$customer['cust_id'];
         $name = (string)$customer['fullname'];
+        $surname = (string)$customer['surname'];
+        $firstName = (string)$customer['firstname'];
+        $middleName = (string)($customer['middlename'] ?? '');
         $email = (string)$customer['email'];
         $phone = (string)$customer['phone_num'];
     } else {
@@ -99,8 +106,8 @@ try {
             throw new RuntimeException('Enter valid contact details for your reservation.');
         }
         // Do not attach anonymous reservations to an existing customer by email alone.
-        $insertCustomer = $conn->prepare('INSERT INTO customers (fullname, email, phone_num) VALUES (?, ?, ?)');
-        $insertCustomer->bind_param('sss', $name, $email, $phone);
+        $insertCustomer = $conn->prepare('INSERT INTO customers (surname, firstname, middlename, email, phone_num) VALUES (?, ?, ?, ?, ?)');
+        $insertCustomer->bind_param('sssss', $surname, $firstName, $middleName, $email, $phone);
         $insertCustomer->execute();
         $customerId = (int)$conn->insert_id;
     }

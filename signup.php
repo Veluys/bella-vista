@@ -27,8 +27,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 throw new DomainException('email');
             }
             $conn->begin_transaction();
-            $customer = $conn->prepare('INSERT INTO customers (fullname, email, phone_num) VALUES (?, ?, ?)');
-            $customer->bind_param('sss', $fullName, $email, $phone);
+            $customer = $conn->prepare('INSERT INTO customers (surname, firstname, middlename, email, phone_num) VALUES (?, ?, ?, ?, ?)');
+            $customer->bind_param('sssss', $surname, $firstName, $middleName, $email, $phone);
             $customer->execute();
             $customerId = $conn->insert_id;
 

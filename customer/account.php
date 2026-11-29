@@ -13,20 +13,9 @@ $error = '';
 $form = null;
 $reservations = [];
 
-function accountNameParts(string $fullName): array
-{
-    $parts = preg_split('/\s+/', trim($fullName), -1, PREG_SPLIT_NO_EMPTY) ?: [];
-    if (count($parts) < 2) {
-        return [$fullName, '', ''];
-    }
-    $firstName = array_shift($parts);
-    $surname = array_pop($parts);
-    return [$firstName, implode(' ', $parts), $surname];
-}
-
 try {
     $conn = getDB();
-    $profileQuery = $conn->prepare('SELECT ca.acc_id, ca.cust_id, ca.username, c.fullname, c.email, c.phone_num FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE ca.acc_id = ? AND ca.cust_id = ? AND ca.is_archived = 0 LIMIT 1');
+    $profileQuery = $conn->prepare("SELECT ca.acc_id, ca.cust_id, ca.username, ca.password_hash, c.surname, c.firstname, c.middlename, c.email, c.phone_num FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE ca.acc_id = ? AND ca.cust_id = ? AND ca.is_archived = 0 LIMIT 1");
     $profileQuery->bind_param('ii', $accountId, $customerId);
     $profileQuery->execute();
     $profile = $profileQuery->get_result()->fetch_assoc();
@@ -43,6 +32,7 @@ try {
         $email = trim((string)($_POST['email'] ?? ''));
         $phone = trim((string)($_POST['phone'] ?? ''));
         $username = trim((string)($_POST['username'] ?? ''));
+        $currentPassword = (string)($_POST['current_password'] ?? '');
         $password = (string)($_POST['password'] ?? '');
         $confirmPassword = (string)($_POST['confirm_password'] ?? '');
         $fullName = trim(implode(' ', array_filter([$firstName, $middleName, $surname], fn($part) => $part !== '')));
@@ -53,68 +43,103 @@ try {
         } elseif ($surname === '' || $firstName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)
             || !preg_match('/^[0-9]{10,11}$/', $phone) || !preg_match('/^[A-Za-z0-9._-]{3,255}$/', $username)) {
             $error = 'Check your name, email, phone number, and username.';
-        } elseif ($password !== '' && (strlen($password) < 8 || strlen($password) > 72)) {
+        } elseif (($password !== '' || $confirmPassword !== '') && (strlen($password) < 8 || strlen($password) > 72)) {
             $error = 'A new password must be between 8 and 72 characters.';
-        } elseif ($password !== $confirmPassword) {
+        } elseif (($password !== '' || $confirmPassword !== '') && $password !== $confirmPassword) {
             $error = 'The passwords do not match.';
-        } else {
+        } elseif ($password !== '') {
+            $storedPassword = (string)$profile['password_hash'];
+            $currentPasswordValid = password_verify($currentPassword, $storedPassword)
+                || (preg_match('/^[a-f0-9]{64}$/i', $storedPassword)
+                    && hash_equals(strtolower($storedPassword), hash('sha256', $currentPassword)));
+            if (!$currentPasswordValid) {
+                $error = 'Enter your current password to change it.';
+            }
+        }
+
+        if ($error === '') {
             $emailCheck = $conn->prepare('SELECT cust_id FROM customers WHERE email = ? AND cust_id <> ? LIMIT 1');
             $emailCheck->bind_param('si', $email, $customerId);
             $emailCheck->execute();
+            $emailResult = $emailCheck->get_result();
+            $emailInUse = $emailResult->num_rows > 0;
+            $emailResult->free();
+
             $usernameCheck = $conn->prepare('SELECT acc_id FROM customer_accounts WHERE username = ? AND acc_id <> ? LIMIT 1');
             $usernameCheck->bind_param('si', $username, $accountId);
             $usernameCheck->execute();
+            $usernameResult = $usernameCheck->get_result();
+            $usernameInUse = $usernameResult->num_rows > 0;
+            $usernameResult->free();
 
-            if ($emailCheck->get_result()->num_rows > 0) {
+            if ($emailInUse) {
                 $error = 'That email is already in use.';
-            } elseif ($usernameCheck->get_result()->num_rows > 0) {
+            } elseif ($usernameInUse) {
                 $error = 'That username is already in use.';
             } else {
-                $conn->begin_transaction();
-                $updateCustomer = $conn->prepare('UPDATE customers SET fullname = ?, email = ?, phone_num = ? WHERE cust_id = ?');
-                $updateCustomer->bind_param('sssi', $fullName, $email, $phone, $customerId);
-                $updateCustomer->execute();
+                try {
+                    $conn->begin_transaction();
+                    $updateCustomer = $conn->prepare('UPDATE customers SET surname = ?, firstname = ?, middlename = ?, email = ?, phone_num = ? WHERE cust_id = ?');
+                    $updateCustomer->bind_param('sssssi', $surname, $firstName, $middleName, $email, $phone, $customerId);
+                    $updateCustomer->execute();
 
-                if ($password !== '') {
-                    $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-                    $updateAccount = $conn->prepare('UPDATE customer_accounts SET username = ?, password_hash = ? WHERE acc_id = ? AND cust_id = ? AND is_archived = 0');
-                    $updateAccount->bind_param('ssii', $username, $passwordHash, $accountId, $customerId);
-                } else {
-                    $updateAccount = $conn->prepare('UPDATE customer_accounts SET username = ? WHERE acc_id = ? AND cust_id = ? AND is_archived = 0');
-                    $updateAccount->bind_param('sii', $username, $accountId, $customerId);
+                    if ($password !== '') {
+                        $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+                        $updateAccount = $conn->prepare('UPDATE customer_accounts SET username = ?, password_hash = ? WHERE acc_id = ? AND cust_id = ? AND is_archived = 0');
+                        $updateAccount->bind_param('ssii', $username, $passwordHash, $accountId, $customerId);
+                    } else {
+                        $updateAccount = $conn->prepare('UPDATE customer_accounts SET username = ? WHERE acc_id = ? AND cust_id = ? AND is_archived = 0');
+                        $updateAccount->bind_param('sii', $username, $accountId, $customerId);
+                    }
+                    $updateAccount->execute();
+                    $conn->commit();
+                    $_SESSION['fullname'] = $fullName;
+                    $_SESSION['surname'] = $surname;
+                    $_SESSION['firstname'] = $firstName;
+                    $_SESSION['middlename'] = $middleName;
+                    $_SESSION['customer_account_csrf'] = bin2hex(random_bytes(32));
+                    $success = 'Your profile has been updated.';
+                    $form = null;
+                    $profile['surname'] = $surname;
+                    $profile['firstname'] = $firstName;
+                    $profile['middlename'] = $middleName;
+                    $profile['email'] = $email;
+                    $profile['phone_num'] = $phone;
+                    $profile['username'] = $username;
+                } catch (mysqli_sql_exception $exception) {
+                    $conn->rollback();
+                    error_log('Customer profile update failed: ' . $exception->getMessage());
+                    $error = 'Your profile could not be saved. Please check that your email and username are available, then try again.';
                 }
-                $updateAccount->execute();
-                $conn->commit();
-                $_SESSION['fullname'] = $fullName;
-                $_SESSION['customer_account_csrf'] = bin2hex(random_bytes(32));
-                $success = 'Your profile has been updated.';
-                $form = null;
-                $profile['fullname'] = $fullName;
-                $profile['email'] = $email;
-                $profile['phone_num'] = $phone;
-                $profile['username'] = $username;
             }
         }
     }
 
-    [$profileFirstName, $profileMiddleName, $profileSurname] = accountNameParts((string)$profile['fullname']);
     if ($form === null) {
         $form = [
-            'surname' => $profileSurname,
-            'firstName' => $profileFirstName,
-            'middleName' => $profileMiddleName,
+            'surname' => (string)$profile['surname'],
+            'firstName' => (string)$profile['firstname'],
+            'middleName' => (string)($profile['middlename'] ?? ''),
             'email' => (string)$profile['email'],
             'phone' => (string)$profile['phone_num'],
             'username' => (string)$profile['username'],
         ];
     }
 
-    $reservationQuery = $conn->prepare("SELECT r.reservation_id, r.table_id, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, tt.table_type_name, t.table_code, tt.reservation_fee, rp.charged_fee, rp.paid_amount, rp.pay_method, COALESCE(preorder.items, '') AS preorder_items FROM reservations r JOIN tables t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id LEFT JOIN (SELECT o.reservation_id, GROUP_CONCAT(CONCAT(mi.item_name, ' × ', oi.quantity) ORDER BY mi.item_name SEPARATOR ', ') AS items FROM orders o JOIN order_items oi ON oi.order_id = o.order_id JOIN menu_items mi ON mi.menu_item_id = oi.menu_item_id WHERE o.is_preorder = 1 AND o.status <> 'cancelled' GROUP BY o.reservation_id) preorder ON preorder.reservation_id = r.reservation_id WHERE r.cust_id = ? ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
-    $reservationQuery->bind_param('i', $customerId);
-    $reservationQuery->execute();
-    $reservations = $reservationQuery->get_result()->fetch_all(MYSQLI_ASSOC);
+    try {
+        $reservationQuery = $conn->prepare("SELECT r.reservation_id, r.table_id, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, tt.table_type_name, t.table_code, tt.reservation_fee, rp.charged_fee, rp.paid_amount, rp.pay_method, COALESCE(preorder.items, '') AS preorder_items FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id LEFT JOIN (SELECT o.reservation_id, GROUP_CONCAT(CONCAT(mi.item_name, ' × ', oi.quantity) ORDER BY mi.item_name SEPARATOR ', ') AS items FROM orders o JOIN order_items oi ON oi.order_id = o.order_id JOIN menu_items mi ON mi.menu_item_id = oi.menu_item_id WHERE o.is_preorder = 1 AND o.status <> 'cancelled' GROUP BY o.reservation_id) preorder ON preorder.reservation_id = r.reservation_id WHERE r.cust_id = ? ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
+        $reservationQuery->bind_param('i', $customerId);
+        $reservationQuery->execute();
+        $reservations = $reservationQuery->get_result()->fetch_all(MYSQLI_ASSOC);
+    } catch (mysqli_sql_exception $exception) {
+        error_log('Customer reservations failed to load: ' . $exception->getMessage());
+        $error = $success !== ''
+            ? 'Your profile was updated, but your reservations could not be loaded.'
+            : 'We could not load your reservations right now. Please try again later.';
+    }
     $conn->close();
 } catch (mysqli_sql_exception $exception) {
+    error_log('Customer account failed to load: ' . $exception->getMessage());
     if (isset($conn) && $conn instanceof mysqli) {
         if ($conn->errno) {
             try { $conn->rollback(); } catch (Throwable $ignored) {}
@@ -122,7 +147,14 @@ try {
         $conn->close();
     }
     $error = 'We could not load your account right now. Please try again later.';
-    $form ??= ['surname' => '', 'firstName' => '', 'middleName' => '', 'email' => '', 'phone' => '', 'username' => ''];
+    $form ??= isset($profile) ? [
+        'surname' => (string)$profile['surname'],
+        'firstName' => (string)$profile['firstname'],
+        'middleName' => (string)($profile['middlename'] ?? ''),
+        'email' => (string)$profile['email'],
+        'phone' => (string)$profile['phone_num'],
+        'username' => (string)$profile['username'],
+    ] : ['surname' => '', 'firstName' => '', 'middleName' => '', 'email' => '', 'phone' => '', 'username' => ''];
 }
 
 ?>
@@ -138,7 +170,7 @@ try {
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="reservations.css?v=2">
-  <link rel="stylesheet" href="account.css?v=2">
+  <link rel="stylesheet" href="account.css?v=3">
   <link rel="stylesheet" href="../css/site-layout.css?v=4">
 </head>
 <body class="account-page">
@@ -163,9 +195,10 @@ try {
         <label class="account-field">Phone number<input type="tel" name="phone" value="<?= h((string)$form['phone']) ?>" minlength="10" maxlength="11" pattern="[0-9]{10,11}" data-validation-message="Enter 10 or 11 digits, using numbers only." inputmode="numeric" autocomplete="tel" title="Enter 10 or 11 digits, using numbers only." required></label>
         <label class="account-field">Email<input type="email" name="email" value="<?= h((string)$form['email']) ?>" maxlength="255" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}" data-validation-message="Enter an email with @ and a domain ending, such as name@example.com." autocomplete="email" title="Enter a valid email address, such as name@example.com." required></label>
         <label class="account-field">Username<input name="username" value="<?= h((string)$form['username']) ?>" minlength="3" maxlength="255" pattern="[A-Za-z0-9._-]+" data-validation-message="Use letters, numbers, periods, underscores, or hyphens only." autocomplete="username" title="Use at least 3 characters: letters, numbers, periods, underscores, or hyphens." required></label>
-        <label class="account-field">New password<span class="password-control"><input id="account-password" type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Enter your password" title="Use 8 to 72 characters if changing your password."><button class="password-toggle" type="button" aria-label="Show new password" aria-pressed="false" data-password-toggle="account-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg></button></span></label>
+        <label class="account-field">Current password<span class="password-control"><input id="account-current-password" type="password" name="current_password" autocomplete="current-password" placeholder="Required to change your password"><button class="password-toggle" type="button" aria-label="Show current password" aria-pressed="false" data-password-toggle="account-current-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg></button></span></label>
+        <label class="account-field">New password<span class="password-control"><input id="account-password" type="password" name="password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Enter a new password" title="Use 8 to 72 characters if changing your password."><button class="password-toggle" type="button" aria-label="Show new password" aria-pressed="false" data-password-toggle="account-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg></button></span></label>
         <label class="account-field">Confirm new password<span class="password-control"><input id="account-confirm-password" type="password" name="confirm_password" minlength="8" maxlength="72" autocomplete="new-password" placeholder="Confirm your password" title="Re-enter the same password."><button class="password-toggle" type="button" aria-label="Show confirmation password" aria-pressed="false" data-password-toggle="account-confirm-password"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12s3.2-6 9.5-6 9.5 6 9.5 6-3.2 6-9.5 6-9.5-6-9.5-6Z"/><circle cx="12" cy="12" r="2.6"/></svg></button></span></label>
-        <div class="profile-actions"><p>Password must be at least 8 characters if changed.</p><button type="submit">Save Changes</button></div>
+        <div class="profile-actions"><p>To change your password, enter your current password and a new password of at least 8 characters.</p><button type="submit">Save Changes</button></div>
       </form>
     </section>
 
@@ -200,6 +233,6 @@ try {
     <footer class="account-footer"><span>BELLA VISTA DINING</span><a href="../reservation.html">Book another table</a></footer>
   </main>
   <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="account.js?v=1" charset="utf-8" defer></script>
+  <script src="account.js?v=2" charset="utf-8" defer></script>
 </body>
 </html>

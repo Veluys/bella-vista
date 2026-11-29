@@ -7,13 +7,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $password = (string)($_POST['password'] ?? '');
     if ($identifier !== '' && $password !== '') {
         $conn = getDB();
-        $stmt = $conn->prepare("SELECT ca.acc_id AS account_id, ca.cust_id AS subject_id, ca.password_hash, c.fullname, 'customer' AS role FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE (BINARY ca.username = BINARY ? OR c.email = ?) AND ca.is_archived = 0 LIMIT 1");
+        $stmt = $conn->prepare("SELECT ca.acc_id AS account_id, ca.cust_id AS subject_id, ca.password_hash, c.surname, c.firstname, c.middlename, TRIM(CONCAT_WS(' ', NULLIF(TRIM(c.firstname), ''), NULLIF(TRIM(c.middlename), ''), NULLIF(TRIM(c.surname), ''))) AS fullname, 'customer' AS role FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE (BINARY ca.username = BINARY ? OR c.email = ?) AND ca.is_archived = 0 LIMIT 1");
         $stmt->bind_param('ss', $identifier, $identifier);
         $stmt->execute();
         $account = $stmt->get_result()->fetch_assoc();
 
         if (!$account) {
-            $stmt = $conn->prepare("SELECT iu.user_id AS account_id, iu.user_id AS subject_id, iu.password_hash, iu.fullname, LOWER(ir.role_name) AS role FROM internal_users iu JOIN internal_roles ir ON ir.role_id = iu.role_id WHERE iu.email = ? AND iu.is_archived = 0 LIMIT 1");
+            $stmt = $conn->prepare("SELECT iu.user_id AS account_id, iu.user_id AS subject_id, iu.password_hash, iu.surname, iu.firstname, iu.middlename, TRIM(CONCAT_WS(' ', NULLIF(TRIM(iu.firstname), ''), NULLIF(TRIM(iu.middlename), ''), NULLIF(TRIM(iu.surname), ''))) AS fullname, LOWER(ir.role_name) AS role FROM internal_users iu JOIN internal_roles ir ON ir.role_id = iu.role_id WHERE iu.email = ? AND iu.is_archived = 0 LIMIT 1");
             $stmt->bind_param('s', $identifier);
             $stmt->execute();
             $account = $stmt->get_result()->fetch_assoc();
@@ -33,6 +33,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user_id'] = (int)$account['subject_id'];
             $_SESSION['account_id'] = (int)$account['account_id'];
             $_SESSION['fullname'] = $account['fullname'];
+            $_SESSION['surname'] = (string)$account['surname'];
+            $_SESSION['firstname'] = (string)$account['firstname'];
+            $_SESSION['middlename'] = (string)($account['middlename'] ?? '');
             $destination = ['customer' => 'customer/home.php', 'staff' => 'staff/index.php', 'manager' => 'manager/index.php'];
             redirect($destination[$account['role']]);
         }

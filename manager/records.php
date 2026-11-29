@@ -50,6 +50,17 @@ function minimumCapacityColumn(array $names): ?string
     return null;
 }
 
+function oneMonthAfter(DateTimeImmutable $date): DateTimeImmutable
+{
+    $nextMonth = $date->modify('first day of next month');
+    $dayOfMonth = min((int)$date->format('j'), (int)$nextMonth->format('t'));
+    return $nextMonth->setDate(
+        (int)$nextMonth->format('Y'),
+        (int)$nextMonth->format('n'),
+        $dayOfMonth
+    );
+}
+
 function getTableTypes(mysqli $conn): array
 {
     $minColumn = minimumCapacityColumn(columns($conn, 'table_types'));
@@ -133,12 +144,15 @@ function listRecords(mysqli $conn): array
     }
 
     $accountArchive = archiveColumn(columns($conn, 'internal_users'));
-    $accountResult = $conn->query("SELECT iu.user_id, iu.fullname, iu.email, iu.phone_num, iu.is_present, ir.role_name FROM internal_users iu JOIN internal_roles ir ON ir.role_id = iu.role_id WHERE iu.`{$accountArchive}` = 0 ORDER BY iu.user_id");
+    $accountResult = $conn->query("SELECT iu.user_id, iu.surname, iu.firstname, iu.middlename, TRIM(CONCAT_WS(' ', NULLIF(TRIM(iu.firstname), ''), NULLIF(TRIM(iu.middlename), ''), NULLIF(TRIM(iu.surname), ''))) AS fullname, iu.email, iu.phone_num, iu.is_present, ir.role_name FROM internal_users iu JOIN internal_roles ir ON ir.role_id = iu.role_id WHERE iu.`{$accountArchive}` = 0 ORDER BY iu.user_id");
     $accounts = [];
     while ($row = $accountResult->fetch_assoc()) {
         $accounts[] = [
             'id' => (int)$row['user_id'],
             'fullname' => (string)$row['fullname'],
+            'surname' => (string)$row['surname'],
+            'firstName' => (string)$row['firstname'],
+            'middleName' => (string)($row['middlename'] ?? ''),
             'email' => (string)$row['email'],
             'phone' => (string)$row['phone_num'],
             'role' => ucfirst(strtolower((string)$row['role_name'])),
@@ -147,13 +161,16 @@ function listRecords(mysqli $conn): array
     }
 
     $customerArchive = archiveColumn(columns($conn, 'customer_accounts'));
-    $customerResult = $conn->query("SELECT ca.acc_id, ca.cust_id, ca.username, c.fullname, c.email, c.phone_num FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE ca.`{$customerArchive}` = 0 ORDER BY ca.acc_id");
+    $customerResult = $conn->query("SELECT ca.acc_id, ca.cust_id, ca.username, c.surname, c.firstname, c.middlename, TRIM(CONCAT_WS(' ', NULLIF(TRIM(c.firstname), ''), NULLIF(TRIM(c.middlename), ''), NULLIF(TRIM(c.surname), ''))) AS fullname, c.email, c.phone_num FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE ca.`{$customerArchive}` = 0 ORDER BY ca.acc_id");
     $customerAccounts = [];
     while ($row = $customerResult->fetch_assoc()) {
         $customerAccounts[(int)$row['cust_id']] = [
             'id' => 'CUST-' . (int)$row['cust_id'],
             'archiveId' => (int)$row['acc_id'],
             'name' => (string)$row['fullname'],
+            'surname' => (string)$row['surname'],
+            'firstName' => (string)$row['firstname'],
+            'middleName' => (string)($row['middlename'] ?? ''),
             'email' => (string)$row['email'],
             'phone' => '+63 ' . (string)$row['phone_num'],
             'username' => (string)$row['username'],
@@ -211,7 +228,7 @@ function listRecords(mysqli $conn): array
         }
     }
 
-    $reservationStmt = $conn->prepare('SELECT r.reservation_id, r.cust_id, c.fullname, c.email, c.phone_num, r.table_id, t.table_code, tt.table_type_name, tt.max_capacity, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, r.notes, r.edit_frequency, COALESCE(rp.paid_amount, 0) AS paid_amount FROM reservations r JOIN customers c ON c.cust_id = r.cust_id JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC');
+    $reservationStmt = $conn->prepare("SELECT r.reservation_id, r.cust_id, TRIM(CONCAT_WS(' ', NULLIF(TRIM(c.firstname), ''), NULLIF(TRIM(c.middlename), ''), NULLIF(TRIM(c.surname), ''))) AS fullname, c.email, c.phone_num, r.table_id, t.table_code, tt.table_type_name, tt.max_capacity, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, r.notes, r.edit_frequency, COALESCE(rp.paid_amount, 0) AS paid_amount FROM reservations r JOIN customers c ON c.cust_id = r.cust_id JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
     $reservationStmt->execute();
     $reservationResult = $reservationStmt->get_result();
     $reservations = [];
@@ -222,10 +239,11 @@ function listRecords(mysqli $conn): array
         $reservationDate = (string)$row['reservation_date'];
         $startTime = (string)$row['start_time'];
         $endTime = (string)$row['end_time'];
-        $isOngoing = $reservationStatus === 'confirmed'
-            && $reservationDate === $today->format('Y-m-d')
-            && $now->format('H:i:s') >= $startTime
-            && $now->format('H:i:s') < $endTime;
+        $isOngoing = $reservationStatus === 'ongoing'
+            || ($reservationStatus === 'confirmed'
+                && $reservationDate === $today->format('Y-m-d')
+                && $now->format('H:i:s') >= $startTime
+                && $now->format('H:i:s') < $endTime);
         $reservations[] = [
             'id' => $reservationId,
             'customerId' => (int)$row['cust_id'],
@@ -262,7 +280,7 @@ function listRecords(mysqli $conn): array
         'reservations' => $reservations,
         'reservationEditWindow' => [
             'min' => $today->modify('+1 day')->format('Y-m-d'),
-            'max' => $today->modify('first day of next month')->modify('last day of this month')->format('Y-m-d'),
+            'max' => oneMonthAfter($today)->format('Y-m-d'),
         ],
     ];
 }
@@ -305,23 +323,23 @@ function archivedRecords(mysqli $conn, string $kind): array
     }
     if ($kind === 'staff') {
         $archive = archiveColumn(columns($conn, 'internal_users'));
-        $stmt = $conn->prepare("SELECT iu.user_id, iu.fullname, iu.email, iu.phone_num, ir.role_name FROM internal_users iu JOIN internal_roles ir ON ir.role_id = iu.role_id WHERE iu.`{$archive}` = 1 ORDER BY iu.user_id");
+        $stmt = $conn->prepare("SELECT iu.user_id, iu.surname, iu.firstname, iu.middlename, TRIM(CONCAT_WS(' ', NULLIF(TRIM(iu.firstname), ''), NULLIF(TRIM(iu.middlename), ''), NULLIF(TRIM(iu.surname), ''))) AS fullname, iu.email, iu.phone_num, ir.role_name FROM internal_users iu JOIN internal_roles ir ON ir.role_id = iu.role_id WHERE iu.`{$archive}` = 1 ORDER BY iu.user_id");
         $stmt->execute();
         $result = $stmt->get_result();
         $accounts = [];
         while ($row = $result->fetch_assoc()) {
-            $accounts[] = ['id' => (int)$row['user_id'], 'fullname' => (string)$row['fullname'], 'email' => (string)$row['email'], 'phone' => (string)$row['phone_num'], 'role' => ucfirst(strtolower((string)$row['role_name']))];
+            $accounts[] = ['id' => (int)$row['user_id'], 'fullname' => (string)$row['fullname'], 'surname' => (string)$row['surname'], 'firstName' => (string)$row['firstname'], 'middleName' => (string)($row['middlename'] ?? ''), 'email' => (string)$row['email'], 'phone' => (string)$row['phone_num'], 'role' => ucfirst(strtolower((string)$row['role_name']))];
         }
         return $accounts;
     }
     if ($kind === 'customers') {
         $archive = archiveColumn(columns($conn, 'customer_accounts'));
-        $stmt = $conn->prepare("SELECT ca.acc_id, ca.cust_id, ca.username, c.fullname, c.email, c.phone_num FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE ca.`{$archive}` = 1 ORDER BY ca.acc_id");
+        $stmt = $conn->prepare("SELECT ca.acc_id, ca.cust_id, ca.username, c.surname, c.firstname, c.middlename, TRIM(CONCAT_WS(' ', NULLIF(TRIM(c.firstname), ''), NULLIF(TRIM(c.middlename), ''), NULLIF(TRIM(c.surname), ''))) AS fullname, c.email, c.phone_num FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE ca.`{$archive}` = 1 ORDER BY ca.acc_id");
         $stmt->execute();
         $result = $stmt->get_result();
         $customers = [];
         while ($row = $result->fetch_assoc()) {
-            $customers[] = ['id' => (int)$row['acc_id'], 'customerId' => (int)$row['cust_id'], 'name' => (string)$row['fullname'], 'email' => (string)$row['email'], 'phone' => (string)$row['phone_num'], 'username' => (string)$row['username']];
+            $customers[] = ['id' => (int)$row['acc_id'], 'customerId' => (int)$row['cust_id'], 'name' => (string)$row['fullname'], 'surname' => (string)$row['surname'], 'firstName' => (string)$row['firstname'], 'middleName' => (string)($row['middlename'] ?? ''), 'email' => (string)$row['email'], 'phone' => (string)$row['phone_num'], 'username' => (string)$row['username']];
         }
         return $customers;
     }
@@ -429,13 +447,18 @@ try {
 
     if ($action === 'save' && $kind === 'account') {
         $accountId = filter_var($input['id'] ?? 0, FILTER_VALIDATE_INT);
-        $fullname = trim((string)($input['fullname'] ?? ''));
+        $surname = trim((string)($input['surname'] ?? ''));
+        $firstName = trim((string)($input['firstname'] ?? ''));
+        $middleName = trim((string)($input['middlename'] ?? ''));
+        $displayName = trim(implode(' ', array_filter([$firstName, $middleName, $surname], static fn($part) => $part !== '')));
         $email = trim((string)($input['email'] ?? ''));
         $role = trim((string)($input['role'] ?? 'Staff'));
         $status = trim((string)($input['status'] ?? 'Active'));
         $phone = preg_replace('/\D+/', '', (string)($input['phone'] ?? ''));
         $password = (string)($input['password'] ?? '');
-        if ($accountId === false || $accountId < 0 || $fullname === '' || mb_strlen($fullname) > 255 || !filter_var($email, FILTER_VALIDATE_EMAIL)
+        if ($accountId === false || $accountId < 0 || $surname === '' || $firstName === ''
+            || mb_strlen($surname) > 255 || mb_strlen($firstName) > 255 || mb_strlen($middleName) > 255 || $displayName === ''
+            || !filter_var($email, FILTER_VALIDATE_EMAIL)
             || !preg_match('/^[0-9]{10,11}$/', $phone) || !in_array($role, ['Manager', 'Staff'], true) || !in_array($status, ['Active', 'Inactive'], true)
             || ($accountId === 0 && (strlen($password) < 8 || strlen($password) > 72))
             || ($accountId > 0 && $password !== '' && (strlen($password) < 8 || strlen($password) > 72))) {
@@ -477,37 +500,46 @@ try {
                     respond(['success' => false, 'error' => 'Enter your current password to change it.'], 403);
                 }
                 $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-                $stmt = $conn->prepare("UPDATE internal_users SET role_id = ?, fullname = ?, email = ?, phone_num = ?, is_present = ?, password_hash = ? WHERE user_id = ? AND `{$accountArchive}` = 0");
-                $stmt->bind_param('isssisi', $roleId, $fullname, $email, $phone, $present, $passwordHash, $accountId);
+                $stmt = $conn->prepare("UPDATE internal_users SET role_id = ?, surname = ?, firstname = ?, middlename = ?, email = ?, phone_num = ?, is_present = ?, password_hash = ? WHERE user_id = ? AND `{$accountArchive}` = 0");
+                $stmt->bind_param('isssssisi', $roleId, $surname, $firstName, $middleName, $email, $phone, $present, $passwordHash, $accountId);
             } else {
-                $stmt = $conn->prepare("UPDATE internal_users SET role_id = ?, fullname = ?, email = ?, phone_num = ?, is_present = ? WHERE user_id = ? AND `{$accountArchive}` = 0");
-                $stmt->bind_param('isssii', $roleId, $fullname, $email, $phone, $present, $accountId);
+                $stmt = $conn->prepare("UPDATE internal_users SET role_id = ?, surname = ?, firstname = ?, middlename = ?, email = ?, phone_num = ?, is_present = ? WHERE user_id = ? AND `{$accountArchive}` = 0");
+                $stmt->bind_param('isssssii', $roleId, $surname, $firstName, $middleName, $email, $phone, $present, $accountId);
             }
         } else {
             $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-            $stmt = $conn->prepare("INSERT INTO internal_users (role_id, fullname, is_present, email, phone_num, password_hash, creation_datetime, `{$accountArchive}`) VALUES (?, ?, ?, ?, ?, ?, NOW(), 0)");
-            $stmt->bind_param('isisss', $roleId, $fullname, $present, $email, $phone, $passwordHash);
+            $stmt = $conn->prepare("INSERT INTO internal_users (role_id, surname, firstname, middlename, is_present, email, phone_num, password_hash, creation_datetime, `{$accountArchive}`) VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW(), 0)");
+            $stmt->bind_param('isssisss', $roleId, $surname, $firstName, $middleName, $present, $email, $phone, $passwordHash);
         }
         $stmt->execute();
+        if ($accountId > 0 && $accountId === (int)($_SESSION['user_id'] ?? 0)) {
+            $_SESSION['surname'] = $surname;
+            $_SESSION['firstname'] = $firstName;
+            $_SESSION['middlename'] = $middleName;
+            $_SESSION['fullname'] = $displayName;
+        }
         $conn->close();
         respond(['success' => true]);
     }
 
     if ($action === 'editReservation' && $kind === 'reservation' && $id !== false && $id > 0) {
         $reservationId = (int)$id;
-        foreach (['date', 'start', 'tableId', 'guests', 'notes', 'items'] as $requiredField) {
+        foreach (['status'] as $requiredField) {
             if (!array_key_exists($requiredField, $input)) {
                 $conn->close();
                 respond(['success' => false, 'error' => 'Reservation details are incomplete. Reload the reservation and try again.'], 400);
             }
         }
+        $requestedStatus = strtolower(trim((string)$input['status']));
         $date = (string)($input['date'] ?? '');
         $requestedStart = (string)($input['start'] ?? '');
         $tableId = filter_var($input['tableId'] ?? null, FILTER_VALIDATE_INT);
         $guests = filter_var($input['guests'] ?? null, FILTER_VALIDATE_INT);
         $notes = (string)($input['notes'] ?? '');
-        $items = $input['items'] ?? [];
-        if ($tableId === false || $tableId < 1 || $guests === false || $guests < 1 || !is_array($items) || strlen($notes) > 65535) {
+        $items = $requestedStatus === 'cancelled' ? [] : ($input['items'] ?? []);
+        if (($requestedStatus !== 'cancelled' && (!array_key_exists('date', $input) || !array_key_exists('start', $input)
+            || !array_key_exists('tableId', $input) || !array_key_exists('guests', $input) || !array_key_exists('notes', $input) || !array_key_exists('items', $input)))
+            || ($requestedStatus !== 'cancelled' && ($tableId === false || $tableId < 1 || $guests === false || $guests < 1 || !is_array($items) || strlen($notes) > 65535))) {
             $conn->close();
             respond(['success' => false, 'error' => 'Enter a valid table, guest count, special request, and preorder.'], 400);
         }
@@ -548,6 +580,22 @@ try {
         if ((int)$currentReservation['edit_frequency'] >= 3) {
             $rejectEdit('This reservation has reached its edit limit.');
         }
+        if (!in_array($currentStatus, ['confirmed', 'ongoing'], true)) {
+            $rejectEdit('Only confirmed or ongoing reservations can be edited.');
+        }
+        $allowedStatuses = $currentStatus === 'confirmed' ? ['confirmed', 'cancelled'] : ['ongoing', 'completed'];
+        if (!in_array($requestedStatus, $allowedStatuses, true)) {
+            $rejectEdit('Confirmed reservations can only be cancelled, and ongoing reservations can only be completed.', 400);
+        }
+        if ($currentStatus === 'confirmed' && $requestedStatus === 'cancelled') {
+            $cancelStmt = $conn->prepare("UPDATE reservations SET status = 'cancelled', cancelled_datetime = NOW(), edit_frequency = edit_frequency + 1, updated_datetime = NOW() WHERE reservation_id = ? AND edit_frequency < 3 AND status = 'confirmed'");
+            $cancelStmt->bind_param('i', $reservationId);
+            $cancelStmt->execute();
+            if ($cancelStmt->affected_rows !== 1) $rejectEdit('This reservation could not be cancelled. Reload and try again.');
+            $conn->commit();
+            $conn->close();
+            respond(['success' => true]);
+        }
 
         $bookingTimezone = new DateTimeZone('Asia/Manila');
         $today = new DateTimeImmutable('today', $bookingTimezone);
@@ -555,8 +603,9 @@ try {
         $currentDate = (string)$currentReservation['reservation_date'];
         $currentStart = (string)$currentReservation['start_time'];
         $currentEnd = (string)$currentReservation['end_time'];
-        $isOngoing = $currentStatus === 'confirmed' && $currentDate === $today->format('Y-m-d')
-            && $nowTime >= $currentStart && $nowTime < $currentEnd;
+        $isOngoing = $currentStatus === 'ongoing'
+            || ($currentStatus === 'confirmed' && $currentDate === $today->format('Y-m-d')
+                && $nowTime >= $currentStart && $nowTime < $currentEnd);
         $currentTableId = (int)$currentReservation['table_id'];
         $dateParsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $bookingTimezone);
         $dateErrors = DateTimeImmutable::getLastErrors();
@@ -569,12 +618,13 @@ try {
             $endSql = $currentEnd;
         } else {
             $minDate = $today->modify('+1 day');
-            $maxDate = $today->modify('first day of next month')->modify('last day of this month');
+            $maxDate = oneMonthAfter($today);
             $validStarts = ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
             if (!$dateParsed || ($dateErrors && ($dateErrors['warning_count'] || $dateErrors['error_count']))
                 || $dateParsed->format('Y-m-d') !== $date || $dateParsed < $minDate || $dateParsed > $maxDate
+                || $dateParsed->format('N') === '1'
                 || !in_array($requestedStart, $validStarts, true)) {
-                $rejectEdit('Choose a date from tomorrow through the end of next month and a two-hour slot between 10:00 am and 10:00 pm.', 400);
+                $rejectEdit('Choose a date from tomorrow through one month from today, excluding Mondays, and a two-hour slot between 10:00 am and 10:00 pm.', 400);
             }
             $startSql = $requestedStart . ':00';
             $endSql = DateTimeImmutable::createFromFormat('!H:i', $requestedStart, $bookingTimezone)->modify('+2 hours')->format('H:i:s');
@@ -636,8 +686,8 @@ try {
             }
         }
 
-        $updateStmt = $conn->prepare("UPDATE reservations SET table_id = ?, reservation_date = ?, start_time = ?, end_time = ?, notes = ?, guests_num = ?, edit_frequency = edit_frequency + 1, updated_datetime = NOW() WHERE reservation_id = ? AND edit_frequency < 3 AND status NOT IN ('completed', 'cancelled', 'no-show', 'rejected')");
-        $updateStmt->bind_param('issssii', $tableId, $date, $startSql, $endSql, $notes, $guests, $reservationId);
+        $updateStmt = $conn->prepare("UPDATE reservations SET table_id = ?, reservation_date = ?, start_time = ?, end_time = ?, notes = ?, guests_num = ?, status = ?, edit_frequency = edit_frequency + 1, updated_datetime = NOW() WHERE reservation_id = ? AND edit_frequency < 3 AND status = ?");
+        $updateStmt->bind_param('issssisis', $tableId, $date, $startSql, $endSql, $notes, $guests, $requestedStatus, $reservationId, $currentStatus);
         $updateStmt->execute();
         if ($updateStmt->affected_rows !== 1) $rejectEdit('This reservation could not be updated. Reload and try again.');
 

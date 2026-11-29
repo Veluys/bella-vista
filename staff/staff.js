@@ -45,11 +45,17 @@
   const orderArchivesRows = document.getElementById('staff-order-archives-rows');
   const profileForm = document.getElementById('staff-profile-form');
   const profileMessage = document.getElementById('staff-profile-message');
-  const profileNameInput = document.getElementById('staff-profile-name');
+  const profileSurnameInput = document.getElementById('staff-profile-surname');
+  const profileFirstnameInput = document.getElementById('staff-profile-firstname');
+  const profileMiddlenameInput = document.getElementById('staff-profile-middlename');
   const profileMeta = document.getElementById('staff-profile-meta');
   const profileAccountId = Number(window.STAFF_PROFILE_ACCOUNT_ID || 0);
-  const initialProfileName = String(window.STAFF_PROFILE_NAME || 'Staff');
-  let profileSnapshot = { name: initialProfileName, email: '', phone: '' };
+  let profileSnapshot = {
+    surname: String(window.STAFF_PROFILE_SURNAME || ''),
+    firstname: String(window.STAFF_PROFILE_FIRSTNAME || ''),
+    middlename: String(window.STAFF_PROFILE_MIDDLENAME || ''),
+    email: '', phone: ''
+  };
   let profileCsrfToken = '';
   let archivedOrders = [];
   let selectedOrderId = null;
@@ -278,7 +284,9 @@
   showStaffView(['tables', 'orders', 'profile'].includes(requestedStaffView) ? requestedStaffView : 'tables', false);
 
   function fillStaffProfile(profile) {
-    profileNameInput.value = profile.name;
+    profileSurnameInput.value = profile.surname || '';
+    profileFirstnameInput.value = profile.firstname || '';
+    profileMiddlenameInput.value = profile.middlename || '';
     document.getElementById('staff-profile-email').value = profile.email;
     document.getElementById('staff-profile-phone').value = profile.phone;
     profileMeta.textContent = `STA-${String(profileAccountId || 0).padStart(3, '0')} · Staff · Active`;
@@ -305,6 +313,9 @@
     event.preventDefault();
     const email = document.getElementById('staff-profile-email').value.trim();
     const phone = document.getElementById('staff-profile-phone').value.trim();
+    const surname = profileSurnameInput.value.trim();
+    const firstname = profileFirstnameInput.value.trim();
+    const middlename = profileMiddlenameInput.value.trim();
     const currentPassword = document.getElementById('staff-profile-current-password').value;
     const newPassword = document.getElementById('staff-profile-new-password').value;
     const confirmPassword = document.getElementById('staff-profile-confirm-password').value;
@@ -332,7 +343,7 @@
       const response = await fetch('profile.php', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-        body: JSON.stringify({ csrfToken: profileCsrfToken, name: profileNameInput.value.trim(), email, phone, currentPassword, newPassword }),
+        body: JSON.stringify({ csrfToken: profileCsrfToken, surname, firstname, middlename, email, phone, currentPassword, newPassword }),
       });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Your profile could not be saved.');

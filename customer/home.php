@@ -1,7 +1,10 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
 requireRole('customer');
-$firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0] ?: 'Customer';
+$firstName = trim((string)($_SESSION['firstname'] ?? ''));
+if ($firstName === '') {
+    $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0] ?: 'Customer';
+}
 if (empty($_SESSION['inquiry_csrf'])) {
   $_SESSION['inquiry_csrf'] = bin2hex(random_bytes(32));
 }

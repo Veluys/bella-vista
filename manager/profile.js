@@ -13,21 +13,13 @@
     message.className = 'manager-profile-message ' + (type || '');
   }
 
-  function splitName(fullName) {
-    const parts = String(fullName || '').trim().split(/\s+/).filter(Boolean);
-    if (parts.length < 2) return { first: parts[0] || '', middle: '', surname: '' };
-    return { first: parts.shift(), surname: parts.pop(), middle: parts.join(' ') };
-  }
-
   function fillProfile(account) {
     profile = account;
-    const name = splitName(account.fullname || fallbackName);
-    document.getElementById('profile-first-name').value = name.first;
-    document.getElementById('profile-middle-name').value = name.middle;
-    document.getElementById('profile-surname').value = name.surname;
+    document.getElementById('profile-first-name').value = account.firstName || window.MANAGER_PROFILE_FIRSTNAME || '';
+    document.getElementById('profile-middle-name').value = account.middleName || window.MANAGER_PROFILE_MIDDLENAME || '';
+    document.getElementById('profile-surname').value = account.surname || window.MANAGER_PROFILE_SURNAME || '';
     document.getElementById('profile-email').value = account.email || '';
     document.getElementById('profile-phone').value = account.phone || '';
-    document.getElementById('profile-username').value = account.username || '';
     meta.textContent = 'MAN-' + String(accountId).padStart(3, '0') + ' · ' + (account.role || 'Manager') + ' · ' + (account.status || 'Active');
   }
 
@@ -42,14 +34,13 @@
       fillProfile(account);
       saveButton.disabled = false;
     } catch (error) {
-      const name = splitName(fallbackName);
-      document.getElementById('profile-first-name').value = name.first;
-      document.getElementById('profile-middle-name').value = name.middle;
-      document.getElementById('profile-surname').value = name.surname;
+      document.getElementById('profile-first-name').value = window.MANAGER_PROFILE_FIRSTNAME || '';
+      document.getElementById('profile-middle-name').value = window.MANAGER_PROFILE_MIDDLENAME || '';
+      document.getElementById('profile-surname').value = window.MANAGER_PROFILE_SURNAME || '';
       document.getElementById('profile-email').value = '';
       document.getElementById('profile-phone').value = '';
       meta.textContent = accountId ? 'MAN-' + String(accountId).padStart(3, '0') + ' · Manager' : 'Manager account';
-      profile = { id: accountId, fullname: fallbackName, email: '', phone: '', role: 'Manager', status: 'Active' };
+      profile = { id: accountId, fullname: fallbackName, surname: window.MANAGER_PROFILE_SURNAME || '', firstName: window.MANAGER_PROFILE_FIRSTNAME || '', middleName: window.MANAGER_PROFILE_MIDDLENAME || '', email: '', phone: '', role: 'Manager', status: 'Active' };
       saveButton.disabled = false;
     }
   }
@@ -65,7 +56,6 @@
     const currentPassword = document.getElementById('profile-current-password').value;
     const password = document.getElementById('profile-password').value;
     const confirmPassword = document.getElementById('profile-confirm-password').value;
-    const fullname = [first, middle, surname].filter(Boolean).join(' ');
     if (!first || !surname || !email) {
       showMessage('Enter your first name, surname, and a valid email.', 'error');
       return;
@@ -92,7 +82,9 @@
           action: 'save',
           kind: 'account',
           id: accountId,
-          fullname,
+          surname,
+          firstname: first,
+          middlename: middle,
           email,
           phone,
           password,
@@ -103,7 +95,7 @@
       });
       const result = await response.json();
       if (!response.ok || !result.success) throw new Error(result.error || 'Your profile could not be saved.');
-      profile = { ...profile, fullname, email, phone };
+      profile = { ...profile, fullname: [first, middle, surname].filter(Boolean).join(' '), surname, firstName: first, middleName: middle, email, phone };
       showMessage('Your profile has been updated.', 'success');
       document.getElementById('profile-current-password').value = '';
       document.getElementById('profile-password').value = '';

@@ -4,7 +4,7 @@
   const panel = $('#step-panel');
   const state = {
     step: 1, date: '', guests: 0, start: '', tableId: 0, table: null,
-    items: new Map(), name: '', email: '', phone: '', notes: '', paymentOption: '', paymentMethod: '', policyAccepted: false, policyViewed: false,
+    items: new Map(), name: '', surname: '', firstName: '', middleName: '', email: '', phone: '', notes: '', paymentOption: '', paymentMethod: '', policyAccepted: false, policyViewed: false,
     categoryId: 0, menuQuery: '', availabilityFilter: 'all', priceFilter: 'all', menuSort: 'menu',
   };
   let menuItems = [];
@@ -13,6 +13,7 @@
   let shownMonth = startOfMonth(minBookingDate());
   const starts = ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
   let availabilityRequest = 0;
+  let reservationCsrfToken = '';
   const accountMode = sessionStorage.getItem('bellaAccountMode') === '1';
   const editMode = accountMode && sessionStorage.getItem('bellaEditReservation') === '1';
   let previousReservation = null;
@@ -24,6 +25,8 @@
       state.table=null;
       state.items=new Map((previousReservation.items||[]).filter(item=>item.id).map(item=>[Number(item.id),Number(item.quantity)||0]));
       state.name=previousReservation.name||'';state.email=previousReservation.email||'';
+      const previousNameParts = splitGuestName(state.name);
+      state.surname=previousNameParts.surname;state.firstName=previousNameParts.firstName;state.middleName=previousNameParts.middleName;
       state.paymentOption=previousReservation.paymentOption||'';
       state.paymentMethod=previousReservation.paymentMethod||'';
       if(state.date)shownMonth=new Date(`${state.date}T12:00:00`);
@@ -118,6 +121,7 @@
       if (!response.ok || !result.success || !Array.isArray(result.items)) {
         throw new Error(result.error || 'Menu items could not be loaded.');
       }
+      reservationCsrfToken = String(result.csrfToken || '');
       menuItems = result.items.map(item => ({
         id: Number(item.id),
         categoryId: Number(item.categoryId),
@@ -360,7 +364,7 @@
     }));
   }
   function renderDetails() {
-    const name=splitGuestName(state.name);
+    const name={surname:state.surname,firstName:state.firstName,middleName:state.middleName};
     return `${stepHeader('Reservation Information','You can reserve as a guest. No account is needed. We use these details for your reservation record.')}
       <div class="field-grid reservation-details-fields"><label class="field reservation-surname-field">Surname<input id="guest-surname" maxlength="255" autocomplete="family-name" value="${safe(name.surname)}" placeholder="Surname" required></label><label class="field reservation-first-name-field">First Name<input id="guest-first-name" maxlength="255" autocomplete="given-name" value="${safe(name.firstName)}" placeholder="First Name" required></label><label class="field reservation-middle-name-field">Middle Name<input id="guest-middle-name" maxlength="255" autocomplete="additional-name" value="${safe(name.middleName)}" placeholder="Middle Name (optional)"></label><label class="field reservation-email-field">Email<input id="guest-email" type="email" maxlength="255" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}" data-validation-message="Enter an email with @ and a domain ending, such as name@example.com." autocomplete="email" value="${safe(state.email)}" placeholder="Email" title="Enter a valid email address, such as name@example.com." required></label><label class="field reservation-phone-field">Phone number<input id="guest-phone" type="tel" minlength="10" maxlength="11" pattern="[0-9]{10,11}" data-validation-message="Enter 10 or 11 digits, using numbers only." inputmode="numeric" autocomplete="tel" value="${safe(state.phone)}" placeholder="09XXXXXXXXX" title="Enter 10 or 11 digits, using numbers only." required></label><label class="field reservation-notes-field">Note<textarea id="guest-notes" maxlength="1000" placeholder="Notes (Allergens, Service, or Birthdays)">${safe(state.notes)}</textarea></label></div>${stepActions('Back','Continue')}`;
   }
@@ -522,6 +526,7 @@
   function resetReservation() {
     state.step=1;state.date='';state.guests=0;state.start='';state.tableId=0;state.table=null;
     state.items.clear();state.name='';state.email='';state.phone='';state.notes='';state.paymentOption='';state.paymentMethod='';state.policyAccepted=false;state.policyViewed=false;
+      state.surname='';state.firstName='';state.middleName='';
     shownMonth=startOfMonth(minBookingDate());
     $('.reservation-grid').classList.remove('is-confirmation');
     $('.summary-panel').hidden=false;
@@ -580,7 +585,8 @@
     const menuSort=$('#menu-sort');
     if(menuSort){menuSort.value=state.menuSort;menuSort.addEventListener('change',event=>{state.menuSort=event.target.value;renderMenuResults();});}
     ['guest-surname','guest-first-name','guest-middle-name'].forEach(id=>$('#'+id)?.addEventListener('input',()=>{
-      state.name=joinGuestName($('#guest-surname').value,$('#guest-first-name').value,$('#guest-middle-name').value);
+      state.surname=$('#guest-surname').value.trim();state.firstName=$('#guest-first-name').value.trim();state.middleName=$('#guest-middle-name').value.trim();
+      state.name=joinGuestName(state.surname,state.firstName,state.middleName);
     }));
     [['guest-email','email'],['guest-phone','phone'],['guest-notes','notes']].forEach(([id,key])=>$('#'+id)?.addEventListener('input',event=>{state[key]=event.target.value;updateSummary();}));
     panel.querySelectorAll('input[name="payment-option"]').forEach(radio=>radio.addEventListener('change',event=>{
@@ -595,7 +601,7 @@
     panel.querySelector('[data-next]')?.addEventListener('click',()=>{
       if(state.step===1){if(!state.date)return error('Choose a date from the calendar.');const guestsInput=$('#guest-number');if(!guestsInput.reportValidity())return;state.guests=Number(guestsInput.value);}
       if(state.step===2){const startInput=$('#start-time');if(!startInput.reportValidity())return;if(!state.start)return error('Choose a start time.');if(!state.tableId)return error('Choose an available table to continue.');}
-      if(state.step===4){const fields=[$('#guest-surname'),$('#guest-first-name'),$('#guest-email'),$('#guest-phone')];for(const field of fields){if(!field.reportValidity())return;}state.name=joinGuestName($('#guest-surname').value,$('#guest-first-name').value,$('#guest-middle-name').value);state.email=$('#guest-email').value.trim();state.phone=$('#guest-phone').value.trim();state.notes=$('#guest-notes').value.trim();}
+      if(state.step===4){const fields=[$('#guest-surname'),$('#guest-first-name'),$('#guest-email'),$('#guest-phone')];for(const field of fields){if(!field.reportValidity())return;}state.surname=$('#guest-surname').value.trim();state.firstName=$('#guest-first-name').value.trim();state.middleName=$('#guest-middle-name').value.trim();state.name=joinGuestName(state.surname,state.firstName,state.middleName);state.email=$('#guest-email').value.trim();state.phone=$('#guest-phone').value.trim();state.notes=$('#guest-notes').value.trim();}
       setStep(Math.min(5,state.step+1));
     });
   }
@@ -619,10 +625,13 @@
       tableId:reservation.tableId,
       guests:reservation.guests,
       name:reservation.name,
+      surname:state.surname,
+      firstname:state.firstName,
+      middlename:state.middleName,
       email:state.email,
       phone:reservation.phone,
       notes:reservation.notes,
-      paymentOption:reservation.paymentOption,
+      payment:reservation.paymentOption === 'downpayment' ? 'down' : 'full',
       paymentMethod:reservation.paymentMethod,
       paymentAmount:reservation.paymentAmount,
       items:reservation.items.map(({id,quantity})=>({id,quantity})),
@@ -631,9 +640,9 @@
     reserveButton.textContent='Submitting...';
     showMessage('');
     try {
-      const response=await fetch('customer/create-reservation.php',{
+      const response=await fetch('customer/save-reservation.php',{
         method:'POST',
-        headers:{Accept:'application/json','Content-Type':'application/json'},
+        headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-Token':reservationCsrfToken},
         credentials:'same-origin',
         body:JSON.stringify(payload),
       });

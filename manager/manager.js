@@ -1064,7 +1064,10 @@
     document.getElementById('staff-edit-title').textContent = 'Edit Account';
     document.getElementById('staff-edit-summary').textContent = staff.fullname + ' · ' + staff.id;
     document.getElementById('staff-account-id').value = staff.id;
-    document.getElementById('staff-fullname').value = staff.fullname;
+    const fallbackNameParts = String(staff.fullname || '').trim().split(/\s+/).filter(Boolean);
+    document.getElementById('staff-surname').value = staff.surname || fallbackNameParts.pop() || '';
+    document.getElementById('staff-firstname').value = staff.firstName || fallbackNameParts.shift() || '';
+    document.getElementById('staff-middlename').value = staff.middleName || fallbackNameParts.join(' ');
     document.getElementById('staff-email').value = staff.email;
     document.getElementById('staff-phone').value = staff.phone || '';
     document.getElementById('staff-password-field').hidden = true;
@@ -1234,7 +1237,7 @@
     const editFrequency = Number(reservation?.editFrequency);
     const status = String(reservation?.status || '').trim().toLowerCase();
     return Number.isInteger(editFrequency) && editFrequency >= 0 && editFrequency < 3
-      && !['completed', 'cancelled', 'no-show', 'rejected'].includes(status);
+      && ['confirmed', 'ongoing'].includes(status);
   }
 
   function formatReservationTime(value) {
@@ -1265,6 +1268,8 @@
       content = button('Review', 'review', 'primary') + button('Archive', 'archive');
     } else if (['confirmed', 'approved', 'active'].includes(status)) {
       content = (canEdit ? button('Edit', 'edit', 'primary') : '') + button('Cancel', 'cancel') + button('Archive', 'archive');
+    } else if (status === 'ongoing') {
+      content = (canEdit ? button('Edit', 'edit', 'primary') : '') + button('Archive', 'archive');
     } else if (status === 'completed') {
       content = (canEdit ? button('Edit', 'edit', 'primary', true) : '') + button('Cancel', 'cancel', 'secondary', true) + button('Archive', 'archive');
     } else {
@@ -1298,7 +1303,7 @@
     document.getElementById('detail-reservation-extra').textContent = reservation.extra || '—';
     const normalizedStatus = status.toLowerCase();
     const pending = normalizedStatus === 'pending';
-    const accepted = ['confirmed', 'approved', 'active'].includes(normalizedStatus);
+    const accepted = ['confirmed', 'approved', 'active', 'ongoing'].includes(normalizedStatus);
     const completed = normalizedStatus === 'completed';
     const rejected = normalizedStatus === 'rejected';
     const cancelled = normalizedStatus === 'cancelled';
@@ -1307,8 +1312,9 @@
     document.getElementById('approve-table-reservation').hidden = !pending;
     document.getElementById('edit-table-reservation').hidden = terminal || !canEditReservation(reservation);
     document.getElementById('edit-table-reservation').disabled = completed || !canEditReservation(reservation);
-    document.getElementById('cancel-accepted-reservation').hidden = !(accepted || completed);
-    document.getElementById('cancel-accepted-reservation').disabled = completed;
+    const cancelAllowed = ['confirmed', 'approved', 'active'].includes(normalizedStatus);
+    document.getElementById('cancel-accepted-reservation').hidden = !cancelAllowed;
+    document.getElementById('cancel-accepted-reservation').disabled = !cancelAllowed;
     document.getElementById('mark-reservation-complete').hidden = !accepted;
     document.getElementById('archive-table-reservation').hidden = !(completed || cancelled || rejected);
   }
@@ -1399,6 +1405,14 @@
     timeSlotSelect.innerHTML = slotOptions.join('');
     timeSlotSelect.value = startValue;
 
+    const statusSelect = document.getElementById('edit-reservation-status');
+    const currentStatus = String(reservation.status || '').toLowerCase();
+    const statusOptions = currentStatus === 'confirmed'
+      ? [['confirmed', 'Confirmed'], ['cancelled', 'Cancelled']]
+      : [['ongoing', 'Ongoing'], ['completed', 'Completed']];
+    statusSelect.innerHTML = statusOptions.map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
+    statusSelect.value = currentStatus;
+
     const guestsInput = document.getElementById('edit-reservation-guests');
     const guestsHint = document.getElementById('edit-reservation-guests-hint');
     const updateGuestCapacity = () => {
@@ -1412,6 +1426,13 @@
     guestsInput.value = Number(reservation.guests) || '';
 
     const ongoing = Boolean(reservation.isOngoing);
+    dateInput.setCustomValidity('');
+    dateInput.onchange = () => {
+      const selectedDate = dateInput.value;
+      const isMonday = selectedDate && new Date(`${selectedDate}T00:00:00Z`).getUTCDay() === 1;
+      dateInput.setCustomValidity(!ongoing && isMonday ? 'The restaurant is closed on Mondays. Choose another date.' : '');
+      if (!ongoing && isMonday) dateInput.reportValidity();
+    };
     dateInput.disabled = ongoing;
     tableSelect.disabled = ongoing;
     timeSlotSelect.disabled = ongoing;
@@ -1809,15 +1830,46 @@
     const tableId = Number(document.getElementById('edit-reservation-table').value);
     const maxCapacity = Number(document.getElementById('edit-reservation-guests').max);
     const specialRequests = document.getElementById('edit-reservation-requests').value;
+    const status = document.getElementById('edit-reservation-status').value;
     const error = document.getElementById('table-reservation-edit-error');
     error.textContent = '';
     if (!Number.isInteger(guests) || guests < 1 || guests > maxCapacity || !tableId) {
       error.textContent = `Choose a room or table and enter 1–${maxCapacity} guests.`;
       return;
     }
-    if (!reservation.isOngoing && ((!date || date < reservationEditDateWindow.min || date > reservationEditDateWindow.max)
+    const isMonday = date && new Date(`${date}T00:00:00Z`).getUTCDay() === 1;
+    const currentStatus = String(reservation.status || '').toLowerCase();
+    const allowedStatuses = currentStatus === 'confirmed' ? ['confirmed', 'cancelled'] : ['ongoing', 'completed'];
+    if (!allowedStatuses.includes(status)) {
+      error.textContent = 'Choose a valid status change for this reservation.';
+      return;
+    }
+    if (currentStatus === 'confirmed' && status === 'cancelled') {
+      const saveButton = tableReservationEditForm.querySelector('[type="submit"]');
+      saveButton.disabled = true;
+      try {
+        await recordsRequest({
+          action: 'editReservation', kind: 'reservation',
+          id: Number(reservation.id || reservation.rowRef?.dataset.reservationId),
+          status
+        });
+        const reservationId = Number(reservation.id || reservation.rowRef?.dataset.reservationId);
+        tableReservationEditDialog.close();
+        await loadManagerRecords();
+        const updatedRow = reservationRows.querySelector(`[data-reservation-id="${reservationId}"]`);
+        if (updatedRow) showReservationDetails(reservationRecordFromRow(updatedRow));
+      } catch (saveError) {
+        error.textContent = saveError.message;
+      } finally {
+        saveButton.disabled = false;
+      }
+      return;
+    }
+    if (!reservation.isOngoing && ((!date || date < reservationEditDateWindow.min || date > reservationEditDateWindow.max || isMonday)
       || !['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'].includes(start))) {
-      error.textContent = 'Choose a reservation date from tomorrow through the end of next month and a two-hour time slot between 10:00 am and 10:00 pm.';
+      error.textContent = isMonday
+        ? 'The restaurant is closed on Mondays. Choose another reservation date.'
+        : 'Choose a date from tomorrow through one month from today and a two-hour time slot between 10:00 am and 10:00 pm.';
       return;
     }
     const saveButton = tableReservationEditForm.querySelector('[type="submit"]');
@@ -1831,6 +1883,7 @@
         tableId,
         start,
         guests,
+        status,
         notes: specialRequests,
         items: reservationEditDraftItems.map((item) => ({ id: Number(item.id), quantity: Number(item.quantity) })),
       });
@@ -2065,7 +2118,9 @@
   });
   staffForm.addEventListener('submit', (event) => {
     event.preventDefault();
-    const fullname = document.getElementById('staff-fullname').value.trim();
+    const surname = document.getElementById('staff-surname').value.trim();
+    const firstname = document.getElementById('staff-firstname').value.trim();
+    const middlename = document.getElementById('staff-middlename').value.trim();
     const email = document.getElementById('staff-email').value.trim();
     const role = document.getElementById('staff-role').value;
     const status = document.getElementById('staff-status').value;
@@ -2092,7 +2147,7 @@
       saveButton.disabled = false;
       return;
     }
-    void recordsRequest({ action: 'save', kind: 'account', id: editingStaffId || 0, fullname, email, phone, password, role, status })
+    void recordsRequest({ action: 'save', kind: 'account', id: editingStaffId || 0, surname, firstname, middlename, email, phone, password, role, status })
       .then(async () => {
         staffDialog.close();
         await loadManagerRecords();

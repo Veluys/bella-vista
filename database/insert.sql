@@ -85,11 +85,11 @@ VALUES
 (118,3,'Matcha Latte',10,'Creamy milk-based drink blended with finely ground Japanese green tea powder.',160.00,TRUE,FALSE);
 
 INSERT INTO customers
-(cust_id, fullname, email, phone_num)
+(cust_id, surname, firstname, middlename, email, phone_num)
 VALUES
-(3,'Fabrizio Gomez Ballon','Ballon@gmail.com','09170000003'),
-(4,'Julyana Keziah Santa Cruz Cirreda','Cirreda@gmail.com','09170000004'),
-(5,'John Michael Cruz Valuya','Veluya@gmail.com','09170000005');
+(3,'Ballon','Fabrizio','Gomez','Ballon@gmail.com','09170000003'),
+(4,'Cirreda','Julyana','Keziah Santa Cruz','Cirreda@gmail.com','09170000004'),
+(5,'Valuya','John','Michael Cruz','Veluya@gmail.com','09170000005');
 
 INSERT INTO table_types
 (table_type_id, table_type_name, max_capacity,
@@ -208,16 +208,16 @@ VALUES
 (2,'Staff','Responsible for daily restaurant operations.');
 
 INSERT INTO internal_users
-(user_id, role_id, fullname, is_present, email,
+(user_id, role_id, surname, firstname, middlename, is_present, email,
  phone_num, password_hash, creation_datetime,
  is_archived, archived_datetime)
 VALUES
-(1,1,'Dhale Russel Opulencia Carpio',TRUE,
+(1,1,'Carpio','Dhale Russel','Opulencia',TRUE,
  'carpio@gmail.com','09170000001',
  SHA2('Carpiodhalerussel',256),
  '2026-11-01 08:00:00',FALSE,'2026-11-01 08:00:00'),
 
-(2,2,'Stephen Allen Gomburza Sanchez',TRUE,
+(2,2,'Sanchez','Stephen Allen','Gomburza',TRUE,
  'sanchez@gmail.com','09170000002',
  SHA2('Sanchezstephenallen',256),
  '2026-11-01 08:00:00',FALSE,'2026-11-01 08:00:00');
