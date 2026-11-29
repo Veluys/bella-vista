@@ -23,7 +23,7 @@ $customerId = (int)$_SESSION['user_id'];
 
 try {
     $conn = getDB();
-    $reservationStmt = $conn->prepare("SELECT r.reservation_id, r.table_id, r.reservation_date, r.start_time, r.end_time, r.set_guests_num, r.status, t.table_code, tt.table_type_name, COALESCE(rp.paid_amount, 0) AS paid_amount FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id WHERE r.cust_id = ? ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
+    $reservationStmt = $conn->prepare("SELECT r.reservation_id, r.table_id, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, t.table_code, tt.table_type_name, COALESCE(rp.paid_amount, 0) AS paid_amount FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id WHERE r.cust_id = ? ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
     $reservationStmt->bind_param('i', $customerId);
     $reservationStmt->execute();
     $reservationResult = $reservationStmt->get_result();
@@ -36,7 +36,7 @@ try {
             'date' => (string)$row['reservation_date'],
             'start' => (string)$row['start_time'],
             'end' => (string)$row['end_time'],
-            'guests' => (int)$row['set_guests_num'],
+            'guests' => (int)$row['guests_num'],
             'status' => (string)$row['status'],
             'table' => (string)$row['table_code'],
             'tableType' => (string)$row['table_type_name'],
@@ -46,7 +46,7 @@ try {
     }
 
     if ($reservations) {
-        $itemsStmt = $conn->prepare("SELECT r.reservation_id, mi.item_name, oi.quantity FROM reservations r JOIN orders o ON o.reservation_id = r.reservation_id JOIN order_items oi ON oi.order_id = o.order_id JOIN menu_items mi ON mi.menu_item_id = oi.menu_item_id WHERE r.cust_id = ? ORDER BY r.reservation_date DESC, r.reservation_id DESC, oi.order_item_id");
+        $itemsStmt = $conn->prepare("SELECT r.reservation_id, mi.item_name, oi.quantity FROM reservations r JOIN orders o ON o.reservation_id = r.reservation_id JOIN order_items oi ON oi.order_id = o.order_id JOIN menu_items mi ON mi.menu_item_id = oi.menu_item_id WHERE r.cust_id = ? AND o.is_preorder = 1 AND o.status <> 'cancelled' ORDER BY r.reservation_date DESC, r.reservation_id DESC, oi.order_item_id");
         $itemsStmt->bind_param('i', $customerId);
         $itemsStmt->execute();
         $itemsResult = $itemsStmt->get_result();

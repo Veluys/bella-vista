@@ -7,75 +7,86 @@ function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 }
 
-function loadReservation() {
-  try { return JSON.parse(sessionStorage.getItem('bellaLastReservation') || 'null'); }
-  catch { return null; }
+function formatReservationDate(value) {
+  const date = new Date(`${value}T12:00:00+08:00`);
+  if (Number.isNaN(date.getTime())) return value || '—';
+  return new Intl.DateTimeFormat('en-US', {
+    month: 'short', day: 'numeric', year: 'numeric', timeZone: 'Asia/Manila'
+  }).format(date);
 }
 
-function renderReservation() {
-  const reservation = loadReservation();
-  if (!reservation) {
-    count.textContent = '0 reservations';
-    list.innerHTML = '<div class="reservations-empty">You do not have a reservation yet.</div>';
-    return;
-  }
+function formatReservationTime(value) {
+  const [hourText, minute = '00'] = String(value || '').slice(0, 5).split(':');
+  const hour = Number(hourText);
+  if (!Number.isInteger(hour) || hour < 0 || hour > 23) return value || '—';
+  return `${hour % 12 || 12}:${minute} ${hour < 12 ? 'am' : 'pm'}`;
+}
 
-  count.textContent = '1 reservation';
-  const status = reservation.status || 'Pending';
-  const canManage = status.toLowerCase() !== 'cancelled';
-  const items = escapeHtml(reservation.preorderText || 'No pre-order');
-  const hasPaymentSelection = Number.isFinite(Number(reservation.paymentAmount));
-  const paymentOption = reservation.paymentOption === 'downpayment' ? '30% Down Payment' : reservation.paymentOption === 'full' ? 'Full Payment' : '';
-  const paymentMethod = ({ gcash: 'GCash / Maya', card: 'Credit / Debit Card', bank: 'Bank Transfer' })[reservation.paymentMethod] || '';
-  list.innerHTML = `<article class="account-reservation-card">
+function formatStatus(value) {
+  return String(value || 'Pending').replace(/-/g, ' ').replace(/\b\w/g, char => char.toUpperCase());
+}
+
+function renderReservation(reservation) {
+  const items = Array.isArray(reservation.items) && reservation.items.length
+    ? reservation.items.map(item => `${item.name} × ${Number(item.quantity) || 1}`).join(', ')
+    : 'No pre-order';
+  const status = formatStatus(reservation.status);
+  const statusClass = String(reservation.status || 'pending').toLowerCase().replace(/[^a-z0-9-]/g, '-');
+  const table = [reservation.tableType, reservation.table].filter(Boolean).join(' ');
+  const paidAmount = Number(reservation.paidAmount) || 0;
+
+  return `<article class="account-reservation-card">
     <div class="account-receipt-head">
-      <div><span>Reservation Reference Code:</span><strong>${escapeHtml(reservation.reference)}</strong></div>
-      <div class="account-receipt-paid"><span>Paid Today:</span><strong>${escapeHtml(hasPaymentSelection ? `₱${Number(reservation.paymentAmount || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : reservation.feeLabel || `₱${Number(reservation.fee || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`)}</strong></div>
+      <div><span>Reservation Reference Code:</span><strong>${escapeHtml(reservation.reference || `VR-${reservation.id}`)}</strong></div>
+      <div class="account-receipt-paid"><span>Paid to Date:</span><strong>₱${paidAmount.toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</strong></div>
     </div>
     <div class="account-reservation-details">
-      <div><span>Date</span><strong>${escapeHtml(reservation.dateLabel || reservation.date)}</strong></div>
-      <div><span>Time</span><strong>${escapeHtml(reservation.timeLabel || `${reservation.start} – ${reservation.end}`)}</strong></div>
-      <div><span>Table</span><strong>${escapeHtml(reservation.tableLabel || `${reservation.tableType} ${reservation.table}`)}</strong></div>
+      <div><span>Date</span><strong>${escapeHtml(formatReservationDate(reservation.date))}</strong></div>
+      <div><span>Time</span><strong>${escapeHtml(`${formatReservationTime(reservation.start)} – ${formatReservationTime(reservation.end)}`)}</strong></div>
+      <div><span>Table</span><strong>${escapeHtml(table || '—')}</strong></div>
       <div><span>Guests</span><strong>${Number(reservation.guests) || 0} ${Number(reservation.guests) === 1 ? 'person' : 'persons'}</strong></div>
-      ${paymentOption ? `<div><span>Payment Option</span><strong>${escapeHtml(paymentOption)}</strong></div>` : ''}
-      ${paymentMethod ? `<div><span>Payment Method</span><strong>${escapeHtml(paymentMethod)}</strong></div>` : ''}
-      <div class="account-preorder"><span>Pre-Order</span><strong>${items}</strong></div>
+      <div class="account-preorder"><span>Pre-Order</span><strong>${escapeHtml(items)}</strong></div>
     </div>
-    <div class="account-reservation-meta"><span>Cancel at least 24 hours ahead.<br>${canManage ? '3 edits left.' : ''}</span><span class="account-status ${canManage ? '' : 'cancelled'}">Status: ${escapeHtml(status)}</span></div>
-    <div class="account-reservation-actions"><button id="edit-reservation" type="button" ${canManage ? '' : 'disabled'}>Edit Reservation</button><button id="cancel-reservation" type="button" ${canManage ? '' : 'disabled'}>Cancel Reservation</button></div>
+    <div class="account-reservation-meta"><span>Reservation #${escapeHtml(reservation.id)}</span><span class="account-status status-${escapeHtml(statusClass)}">Status: ${escapeHtml(status)}</span></div>
   </article>`;
-
-  document.querySelector('#edit-reservation')?.addEventListener('click', () => {
-    sessionStorage.setItem('bellaEditReservation', '1');
-    window.location.assign('../reservation.html');
-  });
-  document.querySelector('#cancel-reservation')?.addEventListener('click', () => {
-    reservation.status = 'Cancelled';
-    sessionStorage.setItem('bellaLastReservation', JSON.stringify(reservation));
-    renderReservation();
-    showToast('Reservation cancelled.');
-  });
 }
 
-function showToast(message) {
-  let toast = document.querySelector('.reservation-toast');
-  if (!toast) {
-    toast = document.createElement('div');
-    toast.className = 'reservation-toast';
-    toast.setAttribute('role', 'status');
-    document.body.append(toast);
+async function loadReservations() {
+  if (!list || !count) return;
+  count.textContent = 'Loading…';
+  list.innerHTML = '<div class="reservations-empty">Loading your reservations…</div>';
+
+  try {
+    const response = await fetch('reservations-list.php', {
+      method: 'GET',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: { Accept: 'application/json' }
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success || !Array.isArray(result.reservations)) {
+      throw new Error(result.error || 'Your reservations could not be loaded. Please try again.');
+    }
+
+    const reservations = result.reservations;
+    count.textContent = `${reservations.length} ${reservations.length === 1 ? 'reservation' : 'reservations'}`;
+    list.innerHTML = reservations.length
+      ? reservations.map(renderReservation).join('')
+      : '<div class="reservations-empty">You do not have any reservations yet. <a href="../reservation.html">Book a table</a>.</div>';
+  } catch (error) {
+    count.textContent = 'Reservations unavailable';
+    list.innerHTML = `<div class="reservations-empty" role="alert">${escapeHtml(error.message || 'Your reservations could not be loaded. Please try again.')}</div>`;
   }
-  toast.textContent = message;
-  window.setTimeout(() => toast?.remove(), 3000);
 }
 
 logout?.addEventListener('click', () => {
   sessionStorage.removeItem('bellaAccountName');
   sessionStorage.removeItem('bellaAccountLastName');
   sessionStorage.removeItem('bellaAccountMode');
-  window.location.assign('../index.html');
+  sessionStorage.removeItem('bellaLastReservation');
+  window.location.assign('../logout.php');
 });
 
 bookAnother?.addEventListener('click', () => sessionStorage.removeItem('bellaEditReservation'));
 
-renderReservation();
+loadReservations();

@@ -656,7 +656,7 @@
         date:saved.date??saved.reservationDate??saved.reservation_date??reservation.date,
         start:saved.start??saved.startTime??saved.start_time??reservation.start,
         end:saved.end??saved.endTime??saved.end_time??reservation.end,
-        guests:Number(saved.guests??saved.set_guests_num)||reservation.guests,
+        guests:Number(saved.guests??saved.guests_num)||reservation.guests,
         tableId:Number(saved.tableId??saved.table_id)||reservation.tableId,
         table:String(saved.table??saved.tableCode??saved.table_code??reservation.table),
         tableType:String(saved.tableType??saved.table_type_name??reservation.tableType),

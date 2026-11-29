@@ -58,8 +58,14 @@ a { color:inherit; text-decoration:none; }
 .status-pill::before { content:""; width:6px; height:6px; border-radius:50%; background:#ad7e41; }
 .status-pill.available { color:#416b43; background:#e4efe1; }
 .status-pill.available::before { background:#5b965d; }
-.status-pill.occupied { background:#f0d8cf; }
+.status-pill.reserved { color:#805522; background:#f3e7cd; }
+.status-pill.reserved::before { background:#b78943; }
+.status-pill.occupied { color:#8a3d2f; background:#f0d8cf; }
 .status-pill.occupied::before { background:#a13b25; }
+.status-pill.cleanup { color:#665e57; background:#e7e0d7; }
+.status-pill.cleanup::before { background:#77716c; }
+.status-pill.unknown { color:#695b48; background:#eee3d1; }
+.status-pill.unknown::before { background:#ad7e41; }
 .occupant-list { display:grid; gap:8px; }
 .occupant-row { display:grid; grid-template-columns:1fr auto; gap:5px 8px; color:#44352d; font-size:10px; line-height:1.4; }
 .occupant-row strong { font-weight:600; }
@@ -152,7 +158,7 @@ a { color:inherit; text-decoration:none; }
 .reservations-section { min-height:75vh; }
 .reservation-table-heading { display:flex; justify-content:flex-end; align-items:center; margin:0 0 12px; }
 .reservations-table-wrap { overflow-x:auto; border:1px solid #d7c29e; border-radius:12px; background:var(--cream); box-shadow:0 12px 28px #0002; }
-.reservations-table { width:100%; min-width:1080px; border-collapse:collapse; color:#46352a; font-size:11px; }
+.reservations-table { width:100%; min-width:760px; border-collapse:collapse; color:#46352a; font-size:11px; }
 .reservations-table th { padding:15px 13px; color:#7d6b58; background:#f0e7d8; text-align:left; font-weight:500; white-space:nowrap; }
 .reservations-table td { height:56px; padding:13px; border-top:1px solid #e4d8c5; white-space:nowrap; }
 .reservations-table tbody tr:hover { background:#f6efe4; }
@@ -655,15 +661,12 @@ body.manager-page .manager-page-title { font-size:clamp(36px,3.45vw,44px); line-
 #table-management .management-table th:last-child,#table-management .management-table td:last-child { width:24%; }
 #table-management .management-table .action-cell { justify-content:center; flex-wrap:nowrap; gap:8px; }
 .reservations-table { min-width:0; table-layout:fixed; }
-.reservations-table th:nth-child(1) { width:7%; }
-.reservations-table th:nth-child(2) { width:8%; }
-.reservations-table th:nth-child(3) { width:13%; }
-.reservations-table th:nth-child(4),.reservations-table th:nth-child(5) { width:9%; }
-.reservations-table th:nth-child(6) { width:7%; }
-.reservations-table th:nth-child(7) { width:9%; }
-.reservations-table th:nth-child(8) { width:15%; }
-.reservations-table th:nth-child(9) { width:8%; }
-.reservations-table th:nth-child(10) { width:15%; }
+.reservations-table th:nth-child(1) { width:23%; }
+.reservations-table th:nth-child(2) { width:12%; }
+.reservations-table th:nth-child(3) { width:17%; }
+.reservations-table th:nth-child(4) { width:20%; }
+.reservations-table th:nth-child(5) { width:12%; }
+.reservations-table th:nth-child(6) { width:16%; }
 .reservations-table th { white-space:normal; }
 .staff-table { min-width:0; table-layout:fixed; }
 .staff-table th:nth-child(1) { width:11%; }
@@ -1352,6 +1355,7 @@ body.manager-page .manager-page-title { font-size:clamp(36px,3.45vw,44px); line-
 .reservation-edit-section { min-width:0; }
 .reservation-edit-section h3,.reservation-edit-preorder-heading h3 { margin:0 0 6px; color:#39271e; font:600 14px/1.2 Lora,Georgia,serif; }
 .reservation-edit-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:7px 8px; }
+.reservation-edit-row { display:grid; width:100%; min-width:0; grid-column:1/-1; grid-template-columns:repeat(2,minmax(0,1fr)); align-items:start; gap:7px 8px; }
 .reservation-edit-fields label { display:grid; min-width:0; gap:3px; color:#49372c; font:500 10px/1.25 Poppins,Arial,sans-serif; }
 .reservation-edit-fields .reservation-edit-wide { grid-column:1/-1; }
 .reservation-edit-fields input,.reservation-edit-fields select,.reservation-edit-fields textarea,.reservation-edit-add-row select {
@@ -1438,7 +1442,11 @@ body.manager-page .manager-page-title { font-size:clamp(36px,3.45vw,44px); line-
 .table-reservation-edit-main { justify-content:flex-start; gap:20px; }
 .reservation-edit-section h3,.reservation-edit-preorder-heading h3 { margin-bottom:10px; font-size:18px; }
 .reservation-edit-fields { gap:12px 14px; }
+.reservation-edit-row { gap:12px 14px; }
 .reservation-edit-fields label { gap:6px; font-size:14px; line-height:1.35; }
+.reservation-edit-fields .reservation-edit-wide { grid-column:1/-1; }
+.reservation-edit-fields input[readonly] { color:#6e604f; background:#f0e7d8; cursor:default; }
+.reservation-edit-fields small { color:#806d59; font-size:11px; font-weight:400; }
 .reservation-edit-fields input,.reservation-edit-fields select,.reservation-edit-fields textarea { min-height:44px; padding:8px 11px; font-size:15px; }
 .reservation-edit-fields textarea { min-height:56px; max-height:56px; }
 .reservation-edit-preorder { gap:10px; padding-left:18px; }

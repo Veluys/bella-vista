@@ -105,7 +105,7 @@ try {
         $customerId = (int)$conn->insert_id;
     }
 
-    $reservationStmt = $conn->prepare("INSERT INTO reservations (cust_id, table_id, reservation_date, start_time, end_time, notes, set_guests_num, status, created_datetime) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', NOW())");
+    $reservationStmt = $conn->prepare("INSERT INTO reservations (cust_id, table_id, reservation_date, start_time, end_time, notes, guests_num, status, created_datetime) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', NOW())");
     $reservationStmt->bind_param('iissssi', $customerId, $tableId, $date, $start, $endTime, $notes, $guests);
     $reservationStmt->execute();
     $reservationId = (int)$conn->insert_id;

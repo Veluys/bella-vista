@@ -162,14 +162,14 @@ function listRecords(mysqli $conn): array
         ];
     }
     if ($customerAccounts) {
-        $reservationResult = $conn->query("SELECT r.cust_id, r.reservation_date, r.start_time, r.set_guests_num, t.table_code FROM reservations r JOIN tables t ON t.table_id = r.table_id ORDER BY r.reservation_date DESC, r.start_time DESC");
+        $reservationResult = $conn->query("SELECT r.cust_id, r.reservation_date, r.start_time, r.guests_num, t.table_code FROM reservations r JOIN `tables` t ON t.table_id = r.table_id ORDER BY r.reservation_date DESC, r.start_time DESC");
         while ($row = $reservationResult->fetch_assoc()) {
             $custId = (int)$row['cust_id'];
             if (isset($customerAccounts[$custId]) && count($customerAccounts[$custId]['logs']) < 5) {
                 $customerAccounts[$custId]['logs'][] = [
                     'date' => date('M d, Y', strtotime((string)$row['reservation_date'])),
                     'table' => (string)$row['table_code'],
-                    'guests' => (int)$row['set_guests_num'],
+                    'guests' => (int)$row['guests_num'],
                 ];
             }
         }
@@ -184,7 +184,87 @@ function listRecords(mysqli $conn): array
         }
     }
 
-    return ['tables' => $tables, 'tableTypes' => array_values($typesById), 'menuItems' => $menu, 'menuTypes' => $categories, 'staffAccounts' => $accounts, 'customerAccounts' => array_values($customerAccounts), 'inquiries' => $inquiries];
+    $bookingTimezone = new DateTimeZone('Asia/Manila');
+    $today = new DateTimeImmutable('today', $bookingTimezone);
+    $now = new DateTimeImmutable('now', $bookingTimezone);
+    $preorderStmt = $conn->prepare("SELECT o.order_id, o.reservation_id, o.status AS order_status, COALESCE(op.paid_amount, 0) AS paid_amount, oi.menu_item_id, mi.item_name, oi.quantity, oi.price FROM orders o LEFT JOIN order_payment op ON op.order_id = o.order_id LEFT JOIN order_items oi ON oi.order_id = o.order_id LEFT JOIN menu_items mi ON mi.menu_item_id = oi.menu_item_id WHERE o.is_preorder = 1 AND o.status <> 'cancelled' AND o.order_id = (SELECT MAX(o2.order_id) FROM orders o2 WHERE o2.reservation_id = o.reservation_id AND o2.is_preorder = 1 AND o2.status <> 'cancelled') ORDER BY o.reservation_id, o.order_id, oi.order_item_id");
+    $preorderStmt->execute();
+    $preorderResult = $preorderStmt->get_result();
+    $preordersByReservation = [];
+    while ($row = $preorderResult->fetch_assoc()) {
+        $reservationId = (int)$row['reservation_id'];
+        if (!isset($preordersByReservation[$reservationId])) {
+            $preordersByReservation[$reservationId] = [
+                'orderId' => (int)$row['order_id'],
+                'status' => (string)$row['order_status'],
+                'paidAmount' => (float)$row['paid_amount'],
+                'items' => [],
+            ];
+        }
+        if ($row['menu_item_id'] !== null) {
+            $preordersByReservation[$reservationId]['items'][] = [
+                'id' => (int)$row['menu_item_id'],
+                'name' => (string)($row['item_name'] ?? 'Unavailable dish'),
+                'quantity' => (int)$row['quantity'],
+                'price' => (float)$row['price'],
+            ];
+        }
+    }
+
+    $reservationStmt = $conn->prepare('SELECT r.reservation_id, r.cust_id, c.fullname, c.email, c.phone_num, r.table_id, t.table_code, tt.table_type_name, tt.max_capacity, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, r.notes, r.edit_frequency, COALESCE(rp.paid_amount, 0) AS paid_amount FROM reservations r JOIN customers c ON c.cust_id = r.cust_id JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC');
+    $reservationStmt->execute();
+    $reservationResult = $reservationStmt->get_result();
+    $reservations = [];
+    while ($row = $reservationResult->fetch_assoc()) {
+        $reservationId = (int)$row['reservation_id'];
+        $preorder = $preordersByReservation[$reservationId] ?? ['orderId' => 0, 'status' => '', 'paidAmount' => 0.0, 'items' => []];
+        $reservationStatus = strtolower((string)$row['status']);
+        $reservationDate = (string)$row['reservation_date'];
+        $startTime = (string)$row['start_time'];
+        $endTime = (string)$row['end_time'];
+        $isOngoing = $reservationStatus === 'confirmed'
+            && $reservationDate === $today->format('Y-m-d')
+            && $now->format('H:i:s') >= $startTime
+            && $now->format('H:i:s') < $endTime;
+        $reservations[] = [
+            'id' => $reservationId,
+            'customerId' => (int)$row['cust_id'],
+            'customer' => (string)$row['fullname'],
+            'email' => (string)$row['email'],
+            'phone' => (string)$row['phone_num'],
+            'tableId' => (int)$row['table_id'],
+            'table' => (string)$row['table_code'],
+            'tableType' => (string)$row['table_type_name'],
+            'maxCapacity' => (int)$row['max_capacity'],
+            'date' => $reservationDate,
+            'start' => $startTime,
+            'end' => $endTime,
+            'guests' => (int)$row['guests_num'],
+            'status' => (string)$row['status'],
+            'paidAmount' => (float)$row['paid_amount'],
+            'isOngoing' => $isOngoing,
+            'requests' => (string)($row['notes'] ?? ''),
+            'editFrequency' => (int)$row['edit_frequency'],
+            'preOrderOrderId' => (int)$preorder['orderId'],
+            'preOrderEditable' => $preorder['orderId'] === 0 || ($preorder['status'] === 'pending' && $preorder['paidAmount'] <= 0),
+            'preOrderItems' => $preorder['items'],
+        ];
+    }
+
+    return [
+        'tables' => $tables,
+        'tableTypes' => array_values($typesById),
+        'menuItems' => $menu,
+        'menuTypes' => $categories,
+        'staffAccounts' => $accounts,
+        'customerAccounts' => array_values($customerAccounts),
+        'inquiries' => $inquiries,
+        'reservations' => $reservations,
+        'reservationEditWindow' => [
+            'min' => $today->modify('+1 day')->format('Y-m-d'),
+            'max' => $today->modify('first day of next month')->modify('last day of this month')->format('Y-m-d'),
+        ],
+    ];
 }
 
 function archivedRecords(mysqli $conn, string $kind): array
@@ -413,6 +493,212 @@ try {
         respond(['success' => true]);
     }
 
+    if ($action === 'editReservation' && $kind === 'reservation' && $id !== false && $id > 0) {
+        $reservationId = (int)$id;
+        foreach (['date', 'start', 'tableId', 'guests', 'notes', 'items'] as $requiredField) {
+            if (!array_key_exists($requiredField, $input)) {
+                $conn->close();
+                respond(['success' => false, 'error' => 'Reservation details are incomplete. Reload the reservation and try again.'], 400);
+            }
+        }
+        $date = (string)($input['date'] ?? '');
+        $requestedStart = (string)($input['start'] ?? '');
+        $tableId = filter_var($input['tableId'] ?? null, FILTER_VALIDATE_INT);
+        $guests = filter_var($input['guests'] ?? null, FILTER_VALIDATE_INT);
+        $notes = (string)($input['notes'] ?? '');
+        $items = $input['items'] ?? [];
+        if ($tableId === false || $tableId < 1 || $guests === false || $guests < 1 || !is_array($items) || strlen($notes) > 65535) {
+            $conn->close();
+            respond(['success' => false, 'error' => 'Enter a valid table, guest count, special request, and preorder.'], 400);
+        }
+
+        $requestedItems = [];
+        foreach ($items as $item) {
+            if (!is_array($item)) {
+                $conn->close();
+                respond(['success' => false, 'error' => 'A preorder item is invalid.'], 400);
+            }
+            $itemId = filter_var($item['id'] ?? null, FILTER_VALIDATE_INT);
+            $quantity = filter_var($item['quantity'] ?? null, FILTER_VALIDATE_INT);
+            if ($itemId === false || $itemId < 1 || $quantity === false || $quantity < 1 || $quantity > 99 || isset($requestedItems[$itemId])) {
+                $conn->close();
+                respond(['success' => false, 'error' => 'A preorder item or quantity is invalid.'], 400);
+            }
+            $requestedItems[$itemId] = $quantity;
+        }
+        ksort($requestedItems, SORT_NUMERIC);
+
+        $conn->begin_transaction();
+        $rejectEdit = static function (string $message, int $status = 409) use ($conn): void {
+            $conn->rollback();
+            $conn->close();
+            respond(['success' => false, 'error' => $message], $status);
+        };
+
+        $currentStmt = $conn->prepare('SELECT reservation_id, table_id, reservation_date, start_time, end_time, guests_num, status, notes, edit_frequency FROM reservations WHERE reservation_id = ? FOR UPDATE');
+        $currentStmt->bind_param('i', $reservationId);
+        $currentStmt->execute();
+        $currentReservation = $currentStmt->get_result()->fetch_assoc();
+        if (!$currentReservation) $rejectEdit('This reservation could not be found.', 404);
+
+        $currentStatus = strtolower((string)$currentReservation['status']);
+        if (in_array($currentStatus, ['completed', 'cancelled', 'no-show', 'rejected'], true)) {
+            $rejectEdit('Completed, cancelled, rejected, and no-show reservations cannot be edited.');
+        }
+        if ((int)$currentReservation['edit_frequency'] >= 3) {
+            $rejectEdit('This reservation has reached its edit limit.');
+        }
+
+        $bookingTimezone = new DateTimeZone('Asia/Manila');
+        $today = new DateTimeImmutable('today', $bookingTimezone);
+        $nowTime = (new DateTimeImmutable('now', $bookingTimezone))->format('H:i:s');
+        $currentDate = (string)$currentReservation['reservation_date'];
+        $currentStart = (string)$currentReservation['start_time'];
+        $currentEnd = (string)$currentReservation['end_time'];
+        $isOngoing = $currentStatus === 'confirmed' && $currentDate === $today->format('Y-m-d')
+            && $nowTime >= $currentStart && $nowTime < $currentEnd;
+        $currentTableId = (int)$currentReservation['table_id'];
+        $dateParsed = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $bookingTimezone);
+        $dateErrors = DateTimeImmutable::getLastErrors();
+        if ($isOngoing) {
+            if ($date !== $currentDate || $tableId !== $currentTableId || $requestedStart !== substr($currentStart, 0, 5)
+                || $notes !== (string)($currentReservation['notes'] ?? '')) {
+                $rejectEdit('Only the guest count can be changed while a reservation is ongoing.', 400);
+            }
+            $startSql = $currentStart;
+            $endSql = $currentEnd;
+        } else {
+            $minDate = $today->modify('+1 day');
+            $maxDate = $today->modify('first day of next month')->modify('last day of this month');
+            $validStarts = ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
+            if (!$dateParsed || ($dateErrors && ($dateErrors['warning_count'] || $dateErrors['error_count']))
+                || $dateParsed->format('Y-m-d') !== $date || $dateParsed < $minDate || $dateParsed > $maxDate
+                || !in_array($requestedStart, $validStarts, true)) {
+                $rejectEdit('Choose a date from tomorrow through the end of next month and a two-hour slot between 10:00 am and 10:00 pm.', 400);
+            }
+            $startSql = $requestedStart . ':00';
+            $endSql = DateTimeImmutable::createFromFormat('!H:i', $requestedStart, $bookingTimezone)->modify('+2 hours')->format('H:i:s');
+        }
+
+        $orderStmt = $conn->prepare("SELECT order_id, status FROM orders WHERE reservation_id = ? AND is_preorder = 1 AND status <> 'cancelled' ORDER BY order_id DESC LIMIT 1 FOR UPDATE");
+        $orderStmt->bind_param('i', $reservationId);
+        $orderStmt->execute();
+        $preorderOrder = $orderStmt->get_result()->fetch_assoc();
+        $orderId = $preorderOrder ? (int)$preorderOrder['order_id'] : 0;
+        $preorderPaidAmount = 0.0;
+        if ($orderId > 0) {
+            $paymentStmt = $conn->prepare('SELECT paid_amount FROM order_payment WHERE order_id = ? LIMIT 1 FOR UPDATE');
+            $paymentStmt->bind_param('i', $orderId);
+            $paymentStmt->execute();
+            $paymentRow = $paymentStmt->get_result()->fetch_assoc();
+            $preorderPaidAmount = (float)($paymentRow['paid_amount'] ?? 0);
+        }
+        $currentItems = [];
+        $currentPrices = [];
+        if ($orderId > 0) {
+            $currentItemStmt = $conn->prepare('SELECT menu_item_id, quantity, price FROM order_items WHERE order_id = ?');
+            $currentItemStmt->bind_param('i', $orderId);
+            $currentItemStmt->execute();
+            $currentItemResult = $currentItemStmt->get_result();
+            while ($item = $currentItemResult->fetch_assoc()) {
+                $itemId = (int)$item['menu_item_id'];
+                $currentItems[$itemId] = (int)$item['quantity'];
+                $currentPrices[$itemId] = (float)$item['price'];
+            }
+        }
+        ksort($currentItems, SORT_NUMERIC);
+        $preorderUnchanged = $currentItems === $requestedItems;
+        $preorderEditable = !$preorderOrder || ((string)$preorderOrder['status'] === 'pending' && $preorderPaidAmount <= 0);
+        if ($isOngoing && !$preorderUnchanged) {
+            $rejectEdit('Only the guest count can be changed while a reservation is ongoing.', 400);
+        }
+        if (!$preorderEditable && !$preorderUnchanged) {
+            $rejectEdit('This preorder can no longer be changed.');
+        }
+
+        $tableStmt = $conn->prepare('SELECT t.table_id, t.table_code, t.is_archived, tt.max_capacity FROM `tables` t JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE t.table_id = ? FOR UPDATE');
+        $tableStmt->bind_param('i', $tableId);
+        $tableStmt->execute();
+        $table = $tableStmt->get_result()->fetch_assoc();
+        if (!$table || ((bool)$table['is_archived'] && $tableId !== $currentTableId)) {
+            $rejectEdit('Choose an active room or table.');
+        }
+        if ($guests > (int)$table['max_capacity']) {
+            $rejectEdit('The guest count cannot exceed the selected room or table capacity.', 400);
+        }
+
+        if (!$isOngoing) {
+            $overlapStmt = $conn->prepare("SELECT reservation_id FROM reservations WHERE table_id = ? AND reservation_date = ? AND reservation_id <> ? AND status NOT IN ('cancelled', 'no-show') AND start_time < ? AND end_time > ? LIMIT 1");
+            $overlapStmt->bind_param('isiss', $tableId, $date, $reservationId, $endSql, $startSql);
+            $overlapStmt->execute();
+            if ($overlapStmt->get_result()->num_rows > 0) {
+                $rejectEdit('That room or table is already reserved for the selected date and time. Choose another combination.');
+            }
+        }
+
+        $updateStmt = $conn->prepare("UPDATE reservations SET table_id = ?, reservation_date = ?, start_time = ?, end_time = ?, notes = ?, guests_num = ?, edit_frequency = edit_frequency + 1, updated_datetime = NOW() WHERE reservation_id = ? AND edit_frequency < 3 AND status NOT IN ('completed', 'cancelled', 'no-show', 'rejected')");
+        $updateStmt->bind_param('issssii', $tableId, $date, $startSql, $endSql, $notes, $guests, $reservationId);
+        $updateStmt->execute();
+        if ($updateStmt->affected_rows !== 1) $rejectEdit('This reservation could not be updated. Reload and try again.');
+
+        if ($preorderEditable && !$preorderUnchanged) {
+            $pricedItems = [];
+            $totalCents = 0;
+            foreach ($requestedItems as $itemId => $quantity) {
+                if (array_key_exists($itemId, $currentPrices)) {
+                    $itemPrice = $currentPrices[$itemId];
+                } else {
+                    $menuStmt = $conn->prepare('SELECT price, is_available, is_archived FROM menu_items WHERE menu_item_id = ? LIMIT 1');
+                    $menuStmt->bind_param('i', $itemId);
+                    $menuStmt->execute();
+                    $menuItem = $menuStmt->get_result()->fetch_assoc();
+                    if (!$menuItem || !(bool)$menuItem['is_available'] || (bool)$menuItem['is_archived']) {
+                        $rejectEdit('A selected preorder dish is no longer available. Remove it or choose another dish.');
+                    }
+                    $itemPrice = (float)$menuItem['price'];
+                }
+                $priceCents = (int)round($itemPrice * 100);
+                if ($priceCents < 1) $rejectEdit('A selected preorder dish has an invalid price.', 400);
+                $pricedItems[] = ['id' => (int)$itemId, 'quantity' => (int)$quantity, 'price' => number_format($priceCents / 100, 2, '.', '')];
+                $totalCents += $priceCents * $quantity;
+            }
+
+            if ($orderId === 0 && $pricedItems) {
+                $newOrderStmt = $conn->prepare("INSERT INTO orders (reservation_id, status, order_datetime, is_preorder) VALUES (?, 'pending', NOW(), TRUE)");
+                $newOrderStmt->bind_param('i', $reservationId);
+                $newOrderStmt->execute();
+                $orderId = (int)$conn->insert_id;
+            }
+            if ($orderId > 0) {
+                $deleteItems = $conn->prepare('DELETE FROM order_items WHERE order_id = ?');
+                $deleteItems->bind_param('i', $orderId);
+                $deleteItems->execute();
+                $insertItem = $conn->prepare('INSERT INTO order_items (order_id, menu_item_id, quantity, price) VALUES (?, ?, ?, ?)');
+                foreach ($pricedItems as $item) {
+                    $insertItem->bind_param('iiis', $orderId, $item['id'], $item['quantity'], $item['price']);
+                    $insertItem->execute();
+                }
+                $orderTotal = number_format($totalCents / 100, 2, '.', '');
+                $paymentCheck = $conn->prepare('SELECT order_id FROM order_payment WHERE order_id = ? LIMIT 1');
+                $paymentCheck->bind_param('i', $orderId);
+                $paymentCheck->execute();
+                if ($paymentCheck->get_result()->fetch_assoc()) {
+                    $paymentUpdate = $conn->prepare('UPDATE order_payment SET total_amount = ? WHERE order_id = ?');
+                    $paymentUpdate->bind_param('si', $orderTotal, $orderId);
+                    $paymentUpdate->execute();
+                } else {
+                    $paymentInsert = $conn->prepare("INSERT INTO order_payment (order_id, total_amount, paid_amount, pay_method, pay_datetime) VALUES (?, ?, 0.00, 'cashless', NOW())");
+                    $paymentInsert->bind_param('is', $orderId, $orderTotal);
+                    $paymentInsert->execute();
+                }
+            }
+        }
+
+        $conn->commit();
+        $conn->close();
+        respond(['success' => true]);
+    }
+
     if ($action === 'save' && $kind === 'table') {
         $tableId = filter_var($input['id'] ?? 0, FILTER_VALIDATE_INT);
         $typeId = filter_var($input['typeId'] ?? null, FILTER_VALIDATE_INT);
@@ -451,10 +737,11 @@ try {
         $capacityStmt->execute();
         $fields = columns($conn, 'tables');
         $statusField = statusColumn($fields);
+        $databaseStatus = strtolower($status);
         if ($tableId > 0) {
             if ($statusField) {
                 $stmt = $conn->prepare("UPDATE `tables` SET table_code = ?, table_type_id = ?, `{$statusField}` = ? WHERE table_id = ? AND `" . archiveColumn($fields) . "` = 0");
-                $stmt->bind_param('sisi', $code, $typeId, $status, $tableId);
+                $stmt->bind_param('sisi', $code, $typeId, $databaseStatus, $tableId);
             } else {
                 $stmt = $conn->prepare('UPDATE `tables` SET table_code = ?, table_type_id = ? WHERE table_id = ? AND `' . archiveColumn($fields) . '` = 0');
                 $stmt->bind_param('sii', $code, $typeId, $tableId);
@@ -471,7 +758,7 @@ try {
             }
         } elseif ($statusField) {
             $stmt = $conn->prepare("INSERT INTO `tables` (table_code, table_type_id, `{$statusField}`) VALUES (?, ?, ?)");
-            $stmt->bind_param('sis', $code, $typeId, $status);
+            $stmt->bind_param('sis', $code, $typeId, $databaseStatus);
             $stmt->execute();
         } else {
             $stmt = $conn->prepare('INSERT INTO `tables` (table_code, table_type_id) VALUES (?, ?)');

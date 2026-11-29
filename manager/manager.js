@@ -14,14 +14,6 @@
     { id: 'ORD-114', status: 'Served', statusHistory: ['Pending', 'Preparing', 'Ready'], table: 'F1', customer: 'Love Morales', time: '9:50 AM', items: [['Halo-Halo Cheesecake', 2, 180], ['Coffee Jelly', 1, 120]], total: 480 }
   ];
   const mockRecords = window.MANAGER_MOCK_RECORDS || { tables: [], tableTypes: [], menuItems: [], menuTypes: [], staffAccounts: [] };
-  const managerTableBookingMocks = {
-    S1: [{ customer: 'Melissa Mungcayo', guests: 3, schedule: '12:00 PM - 2:00 PM' }, { customer: 'Julija J.', guests: 2, schedule: '8:00 PM - 10:00 PM' }],
-    S3: [{ customer: 'JM De Guzman', guests: 2, schedule: '10:00 AM - 12:00 PM' }, { customer: 'Oliver Marquez', guests: 3, schedule: '12:00 PM - 2:00 PM' }],
-    S4: [{ customer: 'Margo Mercado', guests: 2, schedule: '10:00 AM - 12:00 PM' }, { customer: 'Ashley Co', guests: 3, schedule: '2:00 PM - 4:00 PM' }, { customer: 'Antonio Luna', guests: 4, schedule: '6:00 PM - 10:00 PM' }],
-    F1: [{ customer: 'Kate Gonzales', guests: 5, schedule: '10:00 AM - 1:00 PM' }, { customer: 'Love Morales', guests: 6, schedule: '8:00 PM - 10:00 PM' }],
-    VIP1: [{ customer: 'Oscar Vargas', guests: 15, schedule: '3:00 PM - 6:00 PM' }, { customer: 'Ma. Faith Fudo', guests: 10, schedule: '8:00 PM - 10:00 PM' }]
-  };
-  const managerTableStatusMocks = { S1: 'Reserved', S2: 'Available', S3: 'Occupied', S4: 'Occupied', F1: 'Reserved', F2: 'Available', F3: 'Available', VIP1: 'Reserved', VIP2: 'Available' };
   let menuItems = mockRecords.menuItems.map((item) => ({ ...item }));
   const menuPhotoOverrides = new Map();
   let menuTypes = mockRecords.menuTypes.map((item) => ({ ...item }));
@@ -30,7 +22,7 @@
   let activeMenuCategory = 'all';
   let activeMenuSearch = '';
   let activeMenuAvailability = 'all';
-  let tableTypes = mockRecords.tableTypes.map((item) => ({ ...item }));
+  let tableTypes = [];
   let staffAccounts = mockRecords.staffAccounts.map((item) => ({ ...item, phone: item.phone || '—' }));
   let usingMockMenu = true;
   let usingMockTables = true;
@@ -43,7 +35,7 @@
   let archivedCustomerAccounts = [];
   let archivedInquiries = [];
   let inquiries = [];
-  let tables = mockRecords.tables.map((item) => ({ ...item, occupants: (item.occupants || []).map((occupant) => ({ ...occupant })) }));
+  let tables = [];
   let editingId = null;
   let editingStaffId = null;
   let editingMenuId = null;
@@ -63,23 +55,28 @@
   let reservationCustomerNames = new Map();
   let reservationCustomerProfiles = new Map();
   let reservationEditDraftItems = [];
+  let reservationPreorderEditable = true;
+  let reservationEditDateWindow = { min: '', max: '' };
   let reservationConfirmationReturnToDetails = true;
   let reservationArchiveReturnToDetails = false;
   let renderedTableReservations = [];
   let activeTableReservation = null;
   let reservationConfirmationAction = 'cancel';
   let activeStatusTableId = null;
-  const tableStatusOverrides = new Map();
 
+  const normalizeTableStatus = (status) => {
+    const normalized = String(status || '').trim().toLowerCase().replace(/[\s_]+/g, '-');
+    return ({ available: 'Available', reserved: 'Reserved', occupied: 'Occupied', 'clean-up': 'Clean-up', cleanup: 'Clean-up' })[normalized] || (normalized ? normalized.replace(/\b\w/g, (letter) => letter.toUpperCase()) : 'Unknown');
+  };
   const statusClass = (status) => ({
     Available: 'available', Reserved: 'reserved', Occupied: 'occupied', 'Clean-up': 'cleanup'
-  }[status] || 'available');
+  }[normalizeTableStatus(status)] || 'unknown');
   const reservationStatusClass = (status) => ({ Pending: 'pending', Confirmed: 'available', Completed: 'completed', Cancelled: 'cancelled', Rejected: 'rejected', 'No-Show': 'cancelled' }[status] || 'pending');
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const writeReservationRowStatus = (row, status) => {
-    if (!row?.cells[6]) return;
+    if (!row?.cells[4]) return;
     const className = { Pending: 'pending', Confirmed: 'confirmed', Completed: 'completed', Cancelled: 'cancelled', Rejected: 'rejected', 'No-Show': 'no-show' }[status] || 'pending';
-    row.cells[6].innerHTML = `<span class="reservation-status ${className}">${escapeHtml(status)}</span>`;
+    row.cells[4].innerHTML = `<span class="reservation-status ${className}">${escapeHtml(status)}</span>`;
   };
   const availability = document.getElementById('availability-grid');
   const tableFilterForm = document.getElementById('table-availability-filters');
@@ -186,8 +183,8 @@
   }
 
   function syncMockActionControls() {
-    // Room/table dialogs are frontend previews: let managers open them even
-    // when the backend records endpoint is unavailable.
+    // Keep the form buttons available; table submissions still require records
+    // loaded from the database before a write can be made.
     document.getElementById('add-table-button').disabled = false;
     // Keep menu dialogs available in preview mode; the save handler still
     // prevents writes when the list is backed by fallback records.
@@ -209,7 +206,9 @@
   async function loadManagerRecords() {
     try {
       const result = await recordsRequest();
+      reservationEditDateWindow = result.reservationEditWindow || { min: '', max: '' };
       const customerAccounts = Array.isArray(result.customerAccounts) ? result.customerAccounts : [];
+      renderReservations(Array.isArray(result.reservations) ? result.reservations : []);
       inquiries = Array.isArray(result.inquiries) ? result.inquiries : [];
       customers = customerAccounts.map((customer) => ({
         id: customer.id,
@@ -227,8 +226,9 @@
       usingMockTables = !Array.isArray(result.tables);
       usingMockMenu = !Array.isArray(result.menuItems);
       usingMockStaff = !Array.isArray(result.staffAccounts);
-      tables = usingMockTables ? mockRecords.tables.map((item) => ({ ...item, occupants: (item.occupants || []).map((occupant) => ({ ...occupant })) })) : result.tables;
-      tableTypes = Array.isArray(result.tableTypes) && result.tableTypes.length ? result.tableTypes : mockRecords.tableTypes.map((item) => ({ ...item }));
+      tables = Array.isArray(result.tables) ? result.tables : [];
+      updateReservationTableOptions(tables);
+      tableTypes = Array.isArray(result.tableTypes) ? result.tableTypes : [];
       menuTypes = Array.isArray(result.menuTypes) && result.menuTypes.length ? result.menuTypes : mockRecords.menuTypes.map((item) => ({ ...item }));
       menuItems = usingMockMenu ? mockRecords.menuItems.map((item) => ({ ...item })) : result.menuItems;
       staffAccounts = usingMockStaff ? mockRecords.staffAccounts.map((item) => ({ ...item, phone: item.phone || '—' })) : result.staffAccounts.map((item) => ({ ...item, phone: item.phone || '—' }));
@@ -241,12 +241,15 @@
       syncMockActionControls();
     } catch (error) {
       customers = [];
+      reservationEditDateWindow = { min: '', max: '' };
+      renderReservations([]);
       reservationCustomerNames = new Map();
       reservationCustomerProfiles = new Map();
       renderOrders();
       usingMockTables = usingMockMenu = usingMockStaff = true;
-      tables = mockRecords.tables.map((item) => ({ ...item, occupants: (item.occupants || []).map((occupant) => ({ ...occupant })) }));
-      tableTypes = mockRecords.tableTypes.map((item) => ({ ...item }));
+      tables = [];
+      updateReservationTableOptions(tables);
+      tableTypes = [];
       menuTypes = mockRecords.menuTypes.map((item) => ({ ...item }));
       menuItems = mockRecords.menuItems.map((item) => ({ ...item }));
       staffAccounts = mockRecords.staffAccounts.map((item) => ({ ...item, phone: item.phone || '—' }));
@@ -278,10 +281,6 @@
     const { type, id } = pendingDelete;
     if (type === 'reservationArchive') {
       const source = id?.__tableReservationSource;
-      if (source?.mockRef) {
-        const sourceCode = String(source.table || '').replace(/\s+/g, '').toUpperCase();
-        managerTableBookingMocks[sourceCode] = (managerTableBookingMocks[sourceCode] || []).filter((item) => item !== source.mockRef);
-      }
       if (source?.occupantRef && source.tableRef) {
         source.tableRef.occupants = (source.tableRef.occupants || []).filter((person) => person !== source.occupantRef);
       }
@@ -1110,8 +1109,7 @@
   }
 
   function getCurrentTableStatus(table) {
-    const key = String(table.code).replace(/\s+/g, '').toUpperCase();
-    return tableStatusOverrides.get(key) || (usingMockTables ? managerTableStatusMocks[key] || table.status : table.status);
+    return normalizeTableStatus(table.status);
   }
 
   function allowedTableStatuses(currentStatus) {
@@ -1155,13 +1153,13 @@
     const orderCustomerId = String(order.customerId ?? order.customer_id ?? reservation.customerId ?? reservation.customer_id ?? '').replace(/^CUST-/, '');
 
     return Array.from(reservationRows?.querySelectorAll('tr') || []).some((row) => {
-      if (reservationDateKey(row.cells[2]?.textContent) !== today) return false;
+      if (reservationDateKey(row.dataset.reservationDate) !== today) return false;
       const rowReservationId = row.dataset.reservationId || row.dataset.reservation_id;
       if (reservationId != null && rowReservationId && String(rowReservationId) === String(reservationId)) return true;
 
       const rowTable = String(row.cells[1]?.textContent || '').replace(/\s+/g, '').toUpperCase();
       if (!orderTable || rowTable !== orderTable) return false;
-      const rowCustomerId = String(row.cells[0]?.textContent || '').trim().replace(/^CUST-/, '');
+      const rowCustomerId = String(row.dataset.customerId || '').trim().replace(/^CUST-/, '');
       if (orderCustomerId && rowCustomerId === orderCustomerId) return true;
       const rowCustomer = String(row.dataset.customerName || reservationCustomerNames.get(rowCustomerId) || '').trim().toLocaleLowerCase();
       return Boolean(orderCustomer && rowCustomer && rowCustomer === orderCustomer);
@@ -1187,6 +1185,7 @@
   function openTableStatus(id) {
     const table = tables.find((entry) => Number(entry.id) === Number(id));
     if (!table) return;
+    document.getElementById('table-status-error').textContent = '';
     activeStatusTableId = table.id;
     const currentStatus = getCurrentTableStatus(table);
     document.getElementById('table-status-summary-name').textContent = `${table.code} · ${table.type} Room`;
@@ -1200,10 +1199,10 @@
     if (!row) return null;
     let preorderItems = [];
     try { preorderItems = JSON.parse(row.dataset.preorderItems || '[]'); } catch { preorderItems = []; }
-    const userId = row.cells[0]?.textContent.trim() || '';
+    const userId = row.dataset.customerId || '';
     const profile = reservationCustomerProfiles.get(String(userId).replace(/^CUST-/, '')) || {};
-    const start = row.cells[3]?.textContent.trim() || '';
-    const end = row.cells[4]?.textContent.trim() || '';
+    const start = row.dataset.startTime || '';
+    const end = row.dataset.endTime || '';
     return {
       rowRef: row,
       userId,
@@ -1213,15 +1212,29 @@
       requests: row.dataset.specialRequests || '',
       preOrderItems: Array.isArray(preorderItems) ? preorderItems : [],
       table: row.cells[1]?.textContent.trim() || '',
-      date: row.cells[2]?.textContent.trim() || '',
+      tableId: Number(row.dataset.tableId) || 0,
+      date: row.dataset.reservationDate || '',
       start,
       end,
       schedule: `${formatReservationTime(start)} – ${formatReservationTime(end)}`,
-      guests: row.cells[5]?.textContent.trim() || '',
-      status: row.cells[6]?.textContent.trim() || '',
-      fee: row.cells[7]?.textContent.trim() || '',
-      extra: row.cells[8]?.textContent.trim() || ''
+      guests: row.dataset.guests || '',
+      status: row.cells[4]?.textContent.trim() || '',
+      paidAmount: Number(row.dataset.paidAmount) || 0,
+      editFrequency: Number(row.dataset.editFrequency),
+      isOngoing: row.dataset.isOngoing === '1',
+      maxCapacity: Number(row.dataset.maxCapacity) || 0,
+      preOrderOrderId: Number(row.dataset.preorderOrderId) || 0,
+      preOrderEditable: row.dataset.preorderEditable === '1',
+      fee: '',
+      extra: ''
     };
+  }
+
+  function canEditReservation(reservation) {
+    const editFrequency = Number(reservation?.editFrequency);
+    const status = String(reservation?.status || '').trim().toLowerCase();
+    return Number.isInteger(editFrequency) && editFrequency >= 0 && editFrequency < 3
+      && !['completed', 'cancelled', 'no-show', 'rejected'].includes(status);
   }
 
   function formatReservationTime(value) {
@@ -1241,25 +1254,26 @@
   }
 
   function refreshReservationRowActions(row) {
-    if (!row || !row.cells[9]) return;
-    const status = row.cells[6]?.textContent.trim().toLowerCase() || '';
-    const actions = row.cells[9].querySelector('.reservation-row-actions');
+    if (!row || !row.cells[5]) return;
+    const status = row.cells[4]?.textContent.trim().toLowerCase() || '';
+    const canEdit = canEditReservation({ editFrequency: row.dataset.editFrequency, status });
+    const actions = row.cells[5].querySelector('.reservation-row-actions');
     if (!actions) return;
     const button = (label, action, kind = 'secondary', disabled = false) => `<button class="reservation-row-action ${kind}" type="button" data-reservation-action="${action}"${disabled ? ' disabled' : ''}>${label}</button>`;
     let content = '';
     if (status === 'pending') {
       content = button('Review', 'review', 'primary') + button('Archive', 'archive');
     } else if (['confirmed', 'approved', 'active'].includes(status)) {
-      content = button('Edit', 'edit', 'primary') + button('Cancel', 'cancel') + button('Archive', 'archive');
+      content = (canEdit ? button('Edit', 'edit', 'primary') : '') + button('Cancel', 'cancel') + button('Archive', 'archive');
     } else if (status === 'completed') {
-      content = button('Edit', 'edit', 'primary', true) + button('Cancel', 'cancel', 'secondary', true) + button('Archive', 'archive');
+      content = (canEdit ? button('Edit', 'edit', 'primary', true) : '') + button('Cancel', 'cancel', 'secondary', true) + button('Archive', 'archive');
     } else {
-      content = button('Edit', 'edit', 'primary', true) + button('Cancel', 'cancel', 'secondary', true) + button('Archive', 'archive');
+      content = button('Cancel', 'cancel', 'secondary', true) + button('Archive', 'archive');
     }
     actions.innerHTML = content;
     actions.dataset.count = String(actions.children.length);
     row.tabIndex = 0;
-    row.setAttribute('aria-label', `View reservation for user ${row.cells[0]?.textContent.trim() || ''}, table ${row.cells[1]?.textContent.trim() || ''}`);
+    row.setAttribute('aria-label', `View reservation for ${row.cells[0]?.textContent.trim() || 'customer'}, table ${row.cells[1]?.textContent.trim() || ''}`);
   }
 
   function archiveReservationFromRow(row) {
@@ -1288,11 +1302,11 @@
     const completed = normalizedStatus === 'completed';
     const rejected = normalizedStatus === 'rejected';
     const cancelled = normalizedStatus === 'cancelled';
-    const terminal = cancelled || rejected || normalizedStatus === 'no-show';
+    const terminal = completed || cancelled || rejected || normalizedStatus === 'no-show';
     document.getElementById('reject-table-reservation').hidden = !pending;
     document.getElementById('approve-table-reservation').hidden = !pending;
-    document.getElementById('edit-table-reservation').hidden = terminal;
-    document.getElementById('edit-table-reservation').disabled = completed;
+    document.getElementById('edit-table-reservation').hidden = terminal || !canEditReservation(reservation);
+    document.getElementById('edit-table-reservation').disabled = completed || !canEditReservation(reservation);
     document.getElementById('cancel-accepted-reservation').hidden = !(accepted || completed);
     document.getElementById('cancel-accepted-reservation').disabled = completed;
     document.getElementById('mark-reservation-complete').hidden = !accepted;
@@ -1305,7 +1319,6 @@
     reservation.status = status;
     writeReservationRowStatus(reservation.rowRef, status);
     refreshReservationRowActions(reservation.rowRef);
-    if (reservation.mockRef) reservation.mockRef.status = status;
     if (reservation.occupantRef) reservation.occupantRef.status = status;
     refreshActiveReservationDetails();
     render();
@@ -1338,7 +1351,7 @@
     const list = document.getElementById('edit-reservation-preorder-list');
     if (!list) return;
     list.innerHTML = reservationEditDraftItems.length
-      ? reservationEditDraftItems.map((item, index) => `<li class="reservation-edit-preorder-item"><strong>${escapeHtml(item.name)}</strong><div class="reservation-edit-preorder-controls"><button type="button" data-preorder-quantity="${index}" data-step="-1" aria-label="Decrease ${escapeHtml(item.name)} quantity">−</button><span>${Number(item.quantity) || 1}</span><button type="button" data-preorder-quantity="${index}" data-step="1" aria-label="Increase ${escapeHtml(item.name)} quantity">+</button><button type="button" data-preorder-remove="${index}" aria-label="Remove ${escapeHtml(item.name)}">Remove</button></div></li>`).join('')
+      ? reservationEditDraftItems.map((item, index) => `<li class="reservation-edit-preorder-item"><strong>${escapeHtml(item.name)}</strong><div class="reservation-edit-preorder-controls"><button type="button" data-preorder-quantity="${index}" data-step="-1" aria-label="Decrease ${escapeHtml(item.name)} quantity"${reservationPreorderEditable ? '' : ' disabled'}>−</button><span>${Number(item.quantity) || 1}</span><button type="button" data-preorder-quantity="${index}" data-step="1" aria-label="Increase ${escapeHtml(item.name)} quantity"${reservationPreorderEditable ? '' : ' disabled'}>+</button><button type="button" data-preorder-remove="${index}" aria-label="Remove ${escapeHtml(item.name)}"${reservationPreorderEditable ? '' : ' disabled'}>Remove</button></div></li>`).join('')
       : '<li class="reservation-edit-preorder-empty">No pre-order items.</li>';
   }
 
@@ -1350,33 +1363,62 @@
   }
 
   function openReservationEdit() {
-    if (!activeTableReservation || ['completed', 'cancelled', 'rejected', 'no-show'].includes(String(activeTableReservation.status).toLowerCase())) return;
+    if (!activeTableReservation || !canEditReservation(activeTableReservation)) return;
     const reservation = activeTableReservation;
-    const toInputTime = (value, position) => {
-      const matches = Array.from(String(value || '').matchAll(/(\d{1,2}):(\d{2})\s*(AM|PM)?/gi));
-      const match = matches[position] || matches[0];
-      if (!match) return '';
-      let hour = Number(match[1]);
-      if (match[3]) { const pm = match[3].toUpperCase() === 'PM'; hour = (hour % 12) + (pm ? 12 : 0); }
-      return `${String(hour).padStart(2, '0')}:${match[2]}`;
-    };
     const profile = reservationCustomerProfiles.get(String(reservation.userId || '').replace(/^CUST-/, '')) || {};
     document.getElementById('table-reservation-edit-customer').textContent = `${reservation.customer || profile.name || 'Guest reservation'} · ${reservation.table || ''} · User ${reservation.userId || '—'}`;
     document.getElementById('edit-reservation-name').value = reservation.customer || profile.name || '';
     document.getElementById('edit-reservation-email').value = reservation.email || profile.email || '';
     document.getElementById('edit-reservation-phone').value = reservation.phone || profile.phone || '';
+    document.getElementById('edit-reservation-paid').textContent = `₱${Number(reservation.paidAmount || 0).toFixed(2)}`;
     document.getElementById('edit-reservation-requests').value = reservation.requests || '';
     const tableSelect = document.getElementById('edit-reservation-table');
-    tableSelect.innerHTML = tables.map((table) => `<option value="${escapeHtml(table.code)}">${escapeHtml(table.code)}</option>`).join('');
-    tableSelect.value = reservation.table || '';
-    document.getElementById('edit-reservation-date').value = /^\d{4}-\d{2}-\d{2}$/.test(reservation.date || '') ? reservation.date : '';
-    document.getElementById('edit-reservation-start').value = toInputTime(reservation.start || reservation.schedule, 0);
-    document.getElementById('edit-reservation-end').value = toInputTime(reservation.end || reservation.schedule, 1);
-    document.getElementById('edit-reservation-guests').value = Number(reservation.guests) || '';
-    document.getElementById('edit-reservation-extra').value = Number(reservation.extra) || 0;
-    document.getElementById('edit-reservation-fee').value = Number(reservation.fee) || 0;
-    document.getElementById('edit-reservation-status').value = reservation.status || 'Pending';
-    document.getElementById('edit-reservation-paid').textContent = `₱${Number(reservation.fee) || 0}`;
+    const selectedTableId = Number(reservation.tableId) || Number(tables.find((table) => table.code === reservation.table)?.id) || 0;
+    tableSelect.innerHTML = tables.map((table) => `<option value="${Number(table.id)}">${escapeHtml(table.code)} · ${escapeHtml(table.type)} (max ${Number(table.max)})</option>`).join('');
+    if (selectedTableId && !Array.from(tableSelect.options).some((option) => Number(option.value) === selectedTableId)) {
+      tableSelect.insertAdjacentHTML('beforeend', `<option value="${selectedTableId}">${escapeHtml(reservation.table)} · ${escapeHtml(reservation.tableType || 'Room / table')} (current)</option>`);
+    }
+    tableSelect.value = String(selectedTableId);
+
+    const dateInput = document.getElementById('edit-reservation-date');
+    dateInput.min = reservationEditDateWindow.min;
+    dateInput.max = reservationEditDateWindow.max;
+    dateInput.value = /^\d{4}-\d{2}-\d{2}$/.test(reservation.date || '') ? reservation.date : '';
+
+    const timeSlotSelect = document.getElementById('edit-reservation-time-slot');
+    const validStarts = ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
+    const startValue = String(reservation.start || '').slice(0, 5);
+    const slotOptions = validStarts.map((start) => {
+      const end = `${String(Number(start.slice(0, 2)) + 2).padStart(2, '0')}:00`;
+      const label = `${formatReservationTime(start).toLowerCase()} – ${formatReservationTime(end).toLowerCase()}`;
+      return `<option value="${start}">${label}</option>`;
+    });
+    if (reservation.isOngoing && !validStarts.includes(startValue)) {
+      slotOptions.unshift(`<option value="${escapeHtml(startValue)}">${escapeHtml(reservation.schedule)} · current</option>`);
+    }
+    timeSlotSelect.innerHTML = slotOptions.join('');
+    timeSlotSelect.value = startValue;
+
+    const guestsInput = document.getElementById('edit-reservation-guests');
+    const guestsHint = document.getElementById('edit-reservation-guests-hint');
+    const updateGuestCapacity = () => {
+      const selectedTable = tables.find((table) => Number(table.id) === Number(tableSelect.value));
+      const maximum = Number(selectedTable?.max || reservation.maxCapacity) || 1;
+      guestsInput.max = String(maximum);
+      guestsHint.textContent = `Allowed: 1–${maximum} guests`;
+    };
+    tableSelect.onchange = updateGuestCapacity;
+    updateGuestCapacity();
+    guestsInput.value = Number(reservation.guests) || '';
+
+    const ongoing = Boolean(reservation.isOngoing);
+    dateInput.disabled = ongoing;
+    tableSelect.disabled = ongoing;
+    timeSlotSelect.disabled = ongoing;
+    document.getElementById('edit-reservation-requests').readOnly = ongoing;
+    reservationPreorderEditable = Boolean(reservation.preOrderEditable) && !ongoing;
+    document.getElementById('edit-reservation-preorder-select').disabled = !reservationPreorderEditable;
+    document.getElementById('add-reservation-preorder').disabled = !reservationPreorderEditable;
     reservationEditDraftItems = (Array.isArray(reservation.preOrderItems) ? reservation.preOrderItems : []).map((item) => ({
       id: Number(item.id) || null,
       name: String(item.name || ''),
@@ -1384,6 +1426,7 @@
       price: Number(item.price) || 0
     }));
     updateReservationPreorderOptions();
+    document.getElementById('edit-reservation-preorder-select').disabled = !reservationPreorderEditable;
     renderReservationPreorderDraft();
     document.getElementById('table-reservation-edit-error').textContent = '';
     tableReservationDetailDialog.close();
@@ -1404,7 +1447,7 @@
 
     const visibleTables = tables.filter((table) => {
       const matchesType = activeTableFilters.type === 'all' || table.type === activeTableFilters.type;
-      const matchesStatus = activeTableFilters.status === 'all' || displayTableStatus(table) === activeTableFilters.status;
+      const matchesStatus = activeTableFilters.status === 'all' || displayTableStatus(table) === normalizeTableStatus(activeTableFilters.status);
       const matchesCapacity = activeTableFilters.capacity === 'all' || `${table.min}-${table.max}` === activeTableFilters.capacity;
       return matchesType && matchesStatus && matchesCapacity;
     });
@@ -1413,24 +1456,9 @@
       Family: 'Family Room',
       VIP: 'VIP Function Room'
     }[type] || type);
-    const reservationRecords = Array.from(reservationRows.querySelectorAll('tr')).map((row) => {
-      const cells = row.cells;
-      const userId = cells[0]?.textContent.trim() || '';
-      return {
-        rowRef: row,
-        userId,
-        customer: row.dataset.customerName || reservationCustomerNames.get(userId) || '',
-        table: cells[1]?.textContent.trim() || '',
-        date: cells[2]?.textContent.trim() || '',
-        start: cells[3]?.textContent.trim() || '',
-        end: cells[4]?.textContent.trim() || '',
-        schedule: `${formatReservationTime(cells[3]?.textContent.trim())} – ${formatReservationTime(cells[4]?.textContent.trim())}`,
-        guests: cells[5]?.textContent.trim() || '',
-        status: cells[6]?.textContent.trim() || '',
-        fee: cells[7]?.textContent.trim() || '',
-        extra: cells[8]?.textContent.trim() || ''
-      };
-    }).filter((reservation) => reservation.customer && reservation.status !== 'No-Show');
+    const reservationRecords = Array.from(reservationRows.querySelectorAll('tr[data-reservation-id]'))
+      .map(reservationRecordFromRow)
+      .filter((reservation) => reservation.customer && reservation.status !== 'No-Show');
     const today = localDateKey();
     const sortedTables = [...visibleTables].sort((a, b) => Number(a.typeId || 0) - Number(b.typeId || 0) || String(a.code).localeCompare(String(b.code), undefined, { numeric: true }));
     renderedTableReservations = [];
@@ -1444,15 +1472,14 @@
         status: person.status || 'Pending', fee: person.fee ?? '—', extra: person.extra ?? '—', table: table.code,
         occupantRef: person, tableRef: table
       })).filter((reservation) => reservationDateKey(reservation.date) === today);
-      const mockBookings = managerTableBookingMocks[tableKey] || [];
       const bookings = occupantBookings.length ? occupantBookings : liveBookings.length ? liveBookings.map((reservation) => ({
         ...reservation, table: table.code,
         rowRef: Array.from(reservationRows.querySelectorAll('tr')).find((row) =>
-          (row.cells[0]?.textContent.trim() || '') === reservation.userId &&
+          (row.dataset.customerId || '') === reservation.userId &&
           (row.cells[1]?.textContent.trim() || '') === reservation.table &&
-          (row.cells[2]?.textContent.trim() || '') === reservation.date
+          (row.dataset.reservationDate || '') === reservation.date
         ) || null
-      })) : usingMockTables ? mockBookings.map((booking) => ({ ...booking, userId: booking.userId || '—', date: booking.date || today, status: booking.status || 'Pending', fee: booking.fee ?? '—', extra: booking.extra ?? '—', table: table.code, mockRef: booking })).filter((reservation) => reservationDateKey(reservation.date) === today) : [];
+      })) : [];
       bookings.forEach((reservation) => {
         reservation.table = table.code;
         renderedTableReservations.push(reservation);
@@ -1497,7 +1524,7 @@
     };
     availability.querySelectorAll('[data-view-table-reservations]').forEach((button) => button.addEventListener('click', () => openTableReservations(button.dataset.viewTableReservations)));
     availability.querySelectorAll('[data-update-table-status]').forEach((button) => button.addEventListener('click', () => openTableStatus(Number(button.dataset.updateTableStatus))));
-    rows.innerHTML = tables.map((table) => { const status = displayTableStatus(table); return `<tr><td>${escapeHtml(table.code)}</td><td>${escapeHtml(table.type)}</td><td>${table.min}–${table.max} persons</td><td><span class="status-pill ${statusClass(status)}">${escapeHtml(status)}</span></td><td><div class="action-cell"><button class="small-button edit-button" type="button" data-edit="${table.id}">Edit</button><button class="small-button table-archive-row" type="button" data-table-archive="${escapeHtml(table.id)}">Archive</button><button class="small-button delete-button" type="button" data-delete="${table.id}">Delete</button></div></td></tr>`; }).join('');
+    rows.innerHTML = tables.length ? tables.map((table) => { const status = displayTableStatus(table); return `<tr><td>${escapeHtml(table.code)}</td><td>${escapeHtml(table.type)}</td><td>${table.min}–${table.max} persons</td><td><span class="status-pill ${statusClass(status)}">${escapeHtml(status)}</span></td><td><div class="action-cell"><button class="small-button edit-button" type="button" data-edit="${table.id}">Edit</button><button class="small-button table-archive-row" type="button" data-table-archive="${escapeHtml(table.id)}">Archive</button><button class="small-button delete-button" type="button" data-delete="${table.id}">Delete</button></div></td></tr>`; }).join('') : '<tr><td colspan="5">No rooms or tables are available.</td></tr>';
 
     rows.querySelectorAll('[data-edit]').forEach((button) => button.addEventListener('click', () => openEdit(Number(button.dataset.edit))));
     rows.querySelectorAll('[data-delete]').forEach((button) => button.addEventListener('click', () => {
@@ -1533,6 +1560,53 @@
   const localToday = new Date();
   const todayValue = dateToLocalValue(localToday);
   reservationDateInputs.forEach((input) => { input.value = todayValue; });
+  function formatReservationDate(value) {
+    const match = String(value || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!match) return String(value || '—');
+    return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+      .format(new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3]))));
+  }
+
+  function reservationStatusLabel(value) {
+    const normalized = String(value || '').trim().toLowerCase();
+    return ({ 'no-show': 'No-Show', 'in progress': 'In Progress' })[normalized]
+      || normalized.replace(/\b\w/g, (letter) => letter.toUpperCase());
+  }
+
+  function renderReservations(reservations) {
+    reservationRows.innerHTML = reservations.length ? reservations.map((reservation) => {
+      const status = reservationStatusLabel(reservation.status);
+      const timeSlot = `${formatReservationTime(reservation.start).toLowerCase()} – ${formatReservationTime(reservation.end).toLowerCase()}`;
+      const row = `<tr tabindex="0" data-reservation-id="${Number(reservation.id) || 0}" data-customer-id="${Number(reservation.customerId) || 0}" data-customer-name="${escapeHtml(reservation.customer || '')}" data-customer-email="${escapeHtml(reservation.email || '')}" data-customer-phone="${escapeHtml(reservation.phone || '')}" data-paid-amount="${Number(reservation.paidAmount) || 0}" data-table-id="${Number(reservation.tableId) || 0}" data-reservation-date="${escapeHtml(reservation.date || '')}" data-start-time="${escapeHtml(reservation.start || '')}" data-end-time="${escapeHtml(reservation.end || '')}" data-guests="${Number(reservation.guests) || 0}" data-max-capacity="${Number(reservation.maxCapacity) || 0}" data-edit-frequency="${Number(reservation.editFrequency)}" data-is-ongoing="${reservation.isOngoing ? '1' : '0'}" data-preorder-order-id="${Number(reservation.preOrderOrderId) || 0}" data-preorder-editable="${reservation.preOrderEditable ? '1' : '0'}" data-preorder-items="${escapeHtml(JSON.stringify(reservation.preOrderItems || []))}" data-special-requests="${escapeHtml(reservation.requests || '')}"><td>${escapeHtml(reservation.customer || '—')}</td><td>${escapeHtml(reservation.table || '—')}</td><td>${escapeHtml(formatReservationDate(reservation.date))}</td><td>${escapeHtml(timeSlot)}</td><td><span class="reservation-status ${({ Pending: 'pending', Confirmed: 'confirmed', Completed: 'completed', Cancelled: 'cancelled', Rejected: 'rejected', 'No-Show': 'no-show' })[status] || 'pending'}">${escapeHtml(status)}</span></td><td><div class="reservation-row-actions"></div></td></tr>`;
+      return row;
+    }).join('') : '<tr class="reservation-empty"><td colspan="6">No reservations are available.</td></tr>';
+    reservationRows.querySelectorAll('tr[data-reservation-id]').forEach(refreshReservationRowActions);
+    applyReservationFilters();
+  }
+
+  function updateReservationTableOptions(tableRecords) {
+    const select = document.getElementById('reservation-table-filter');
+    if (!select) return;
+    const selected = select.value || 'all';
+    const codes = [...new Set((tableRecords || []).map((table) => String(table.code || '').trim()).filter(Boolean))];
+    select.innerHTML = '<option value="all">Table: All</option>' + codes.map((code) => `<option value="${escapeHtml(code)}">${escapeHtml(code)}</option>`).join('');
+    select.value = codes.includes(selected) ? selected : 'all';
+  }
+
+  function applyReservationFilters() {
+    const startDate = reservationDateInputs[0].value;
+    const endDate = reservationDateInputs[1].value;
+    const selectedTable = document.getElementById('reservation-table-filter').value;
+    const selectedStatus = document.getElementById('reservation-status-filter').value.toLowerCase();
+    reservationRows.querySelectorAll('tr[data-reservation-id]').forEach((row) => {
+      const date = row.dataset.reservationDate || '';
+      const table = row.cells[1]?.textContent.trim();
+      const status = row.cells[4]?.textContent.trim().toLowerCase();
+      row.hidden = Boolean((startDate && date < startDate) || (endDate && date > endDate) ||
+        (selectedTable !== 'all' && table !== selectedTable) || (selectedStatus !== 'all' && status !== selectedStatus));
+    });
+  }
+
   reservationFilterForm.addEventListener('submit', (event) => {
     event.preventDefault();
     const startDate = reservationDateInputs[0].value;
@@ -1543,20 +1617,12 @@
       reservationDateInputs[1].reportValidity();
       return;
     }
-    const selectedTable = document.getElementById('reservation-table-filter').value;
-    const selectedStatus = document.getElementById('reservation-status-filter').value;
-    reservationRows.querySelectorAll('tr').forEach((row) => {
-      const date = row.cells[2]?.textContent.trim();
-      const table = row.cells[1]?.textContent.trim();
-      const status = row.cells[6]?.textContent.trim();
-      row.hidden = Boolean((startDate && date < startDate) || (endDate && date > endDate) ||
-        (selectedTable !== 'all' && table !== selectedTable) || (selectedStatus !== 'all' && status !== selectedStatus));
-    });
+    applyReservationFilters();
   });
   reservationFilterForm.addEventListener('reset', () => {
     requestAnimationFrame(() => {
       reservationDateInputs.forEach((input) => { input.value = todayValue; input.setCustomValidity(''); });
-      reservationRows.querySelectorAll('tr').forEach((row) => { row.hidden = false; });
+      applyReservationFilters();
     });
   });
 
@@ -1589,15 +1655,15 @@
   function archiveReservationRow(row) {
     if (!row) return;
     const cells = row.cells;
-    const start = cells[3]?.textContent.trim() || '';
-    const end = cells[4]?.textContent.trim() || '';
+    const start = row.dataset.startTime || '';
+    const end = row.dataset.endTime || '';
     archivedReservations.push({
       key: Date.now() + Math.floor(Math.random() * 1000),
       userId: cells[0]?.textContent.trim() || '',
       table: cells[1]?.textContent.trim() || '',
-      date: cells[2]?.textContent.trim() || '',
-      time: `${start} – ${end}`,
-      status: cells[6]?.textContent.trim() || '',
+      date: row.dataset.reservationDate || '',
+      time: `${formatReservationTime(start)} – ${formatReservationTime(end)}`,
+      status: cells[4]?.textContent.trim() || '',
       row: row.cloneNode(true)
     });
     row.remove();
@@ -1681,17 +1747,25 @@
   document.getElementById('close-table-status').addEventListener('click', () => tableStatusDialog.close());
   document.getElementById('cancel-table-status').addEventListener('click', () => tableStatusDialog.close());
   tableStatusDialog.addEventListener('click', (event) => { if (event.target === tableStatusDialog) tableStatusDialog.close(); });
-  document.getElementById('table-status-form').addEventListener('submit', (event) => {
+  document.getElementById('table-status-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const table = tables.find((entry) => Number(entry.id) === Number(activeStatusTableId));
     const selected = document.querySelector('#table-status-form [name="new_table_status"]:checked');
     if (!table || !selected) return;
     if (!allowedTableStatuses(getCurrentTableStatus(table)).includes(selected.value)) return;
-    const key = String(table.code).replace(/\s+/g, '').toUpperCase();
-    tableStatusOverrides.set(key, selected.value);
-    table.status = selected.value;
-    tableStatusDialog.close();
-    render();
+    const saveButton = document.querySelector('#table-status-form [type="submit"]');
+    const error = document.getElementById('table-status-error');
+    saveButton.disabled = true;
+    error.textContent = '';
+    try {
+      await recordsRequest({ action: 'save', kind: 'table', id: table.id, code: table.code, typeId: table.typeId, min: table.min, max: table.max, status: selected.value });
+      tableStatusDialog.close();
+      await loadManagerRecords();
+    } catch (saveError) {
+      error.textContent = saveError.message;
+    } finally {
+      saveButton.disabled = false;
+    }
   });
   const returnToReservationDetails = () => {
     tableReservationEditDialog.close();
@@ -1725,88 +1799,51 @@
     select.value = '';
     renderReservationPreorderDraft();
   });
-  tableReservationEditForm.addEventListener('submit', (event) => {
+  tableReservationEditForm.addEventListener('submit', async (event) => {
     event.preventDefault();
     const reservation = activeTableReservation;
-    if (!reservation) return;
+    if (!reservation || !canEditReservation(reservation)) return;
     const date = document.getElementById('edit-reservation-date').value;
-    const start = document.getElementById('edit-reservation-start').value;
-    const end = document.getElementById('edit-reservation-end').value;
+    const start = document.getElementById('edit-reservation-time-slot').value;
     const guests = Number(document.getElementById('edit-reservation-guests').value);
-    const status = document.getElementById('edit-reservation-status').value;
-    const extra = Number(document.getElementById('edit-reservation-extra').value) || 0;
-    const fee = Number(document.getElementById('edit-reservation-fee').value) || 0;
-    const tableCode = document.getElementById('edit-reservation-table').value;
-    const customerName = document.getElementById('edit-reservation-name').value.trim();
-    const customerEmail = document.getElementById('edit-reservation-email').value.trim();
-    const customerPhone = document.getElementById('edit-reservation-phone').value.trim();
-    const specialRequests = document.getElementById('edit-reservation-requests').value.trim();
+    const tableId = Number(document.getElementById('edit-reservation-table').value);
+    const maxCapacity = Number(document.getElementById('edit-reservation-guests').max);
+    const specialRequests = document.getElementById('edit-reservation-requests').value;
     const error = document.getElementById('table-reservation-edit-error');
     error.textContent = '';
-    if (!guests || !tableCode) {
-      error.textContent = 'Choose a room or table and enter at least one guest.';
+    if (!Number.isInteger(guests) || guests < 1 || guests > maxCapacity || !tableId) {
+      error.textContent = `Choose a room or table and enter 1–${maxCapacity} guests.`;
       return;
     }
-    if (start && end && start >= end) {
-      error.textContent = 'End time must be after the start time.';
+    if (!reservation.isOngoing && ((!date || date < reservationEditDateWindow.min || date > reservationEditDateWindow.max)
+      || !['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'].includes(start))) {
+      error.textContent = 'Choose a reservation date from tomorrow through the end of next month and a two-hour time slot between 10:00 am and 10:00 pm.';
       return;
     }
-    const oldCode = String(reservation.table || '').replace(/\s+/g, '').toUpperCase();
-    const newCode = String(tableCode).replace(/\s+/g, '').toUpperCase();
-    const newTable = tables.find((table) => String(table.code).replace(/\s+/g, '').toUpperCase() === newCode);
-    const formatTime = (value) => value ? `${value}:00` : '';
-    const oldMock = reservation.mockRef;
-    const oldOccupant = reservation.occupantRef;
-    const oldTable = reservation.tableRef;
-    if (oldMock && oldCode !== newCode) {
-      managerTableBookingMocks[oldCode] = (managerTableBookingMocks[oldCode] || []).filter((item) => item !== oldMock);
-      managerTableBookingMocks[newCode] ||= [];
-      managerTableBookingMocks[newCode].push(oldMock);
-      reservation.mockRef = oldMock;
+    const saveButton = tableReservationEditForm.querySelector('[type="submit"]');
+    saveButton.disabled = true;
+    try {
+      await recordsRequest({
+        action: 'editReservation',
+        kind: 'reservation',
+        id: Number(reservation.id || reservation.rowRef?.dataset.reservationId),
+        date,
+        tableId,
+        start,
+        guests,
+        notes: specialRequests,
+        items: reservationEditDraftItems.map((item) => ({ id: Number(item.id), quantity: Number(item.quantity) })),
+      });
+      const reservationId = Number(reservation.id || reservation.rowRef?.dataset.reservationId);
+      tableReservationEditDialog.close();
+      await loadManagerRecords();
+      const updatedRow = reservationRows.querySelector(`[data-reservation-id="${reservationId}"]`);
+      if (updatedRow) showReservationDetails(reservationRecordFromRow(updatedRow));
+    } catch (saveError) {
+      error.textContent = saveError.message;
+    } finally {
+      saveButton.disabled = false;
     }
-    if (oldOccupant && oldTable && newTable && oldTable !== newTable) {
-      oldTable.occupants = (oldTable.occupants || []).filter((person) => person !== oldOccupant);
-      newTable.occupants ||= [];
-      newTable.occupants.push(oldOccupant);
-      reservation.tableRef = newTable;
-    }
-    reservation.date = date || reservation.date || '—';
-    reservation.start = start ? formatTime(start) : reservation.start;
-    reservation.end = end ? formatTime(end) : reservation.end;
-    reservation.schedule = start || end ? `${formatReservationTime(reservation.start)} – ${formatReservationTime(reservation.end)}` : reservation.schedule;
-    reservation.table = tableCode;
-    reservation.customer = customerName;
-    reservation.email = customerEmail;
-    reservation.phone = customerPhone;
-    reservation.requests = specialRequests;
-    reservation.preOrderItems = reservationEditDraftItems.map((item) => ({ ...item }));
-    reservation.guests = guests;
-    reservation.extra = extra;
-    reservation.fee = fee.toFixed(2);
-    reservation.status = status;
-    if (reservation.mockRef) Object.assign(reservation.mockRef, { name: customerName, email: customerEmail, phone: customerPhone, requests: specialRequests, preOrderItems: reservation.preOrderItems, date: reservation.date, guests, schedule: reservation.schedule, status, fee: reservation.fee, extra });
-    if (reservation.occupantRef) Object.assign(reservation.occupantRef, { name: customerName, email: customerEmail, phone: customerPhone, requests: specialRequests, preOrderItems: reservation.preOrderItems, date: reservation.date, guests, time: reservation.schedule, schedule: reservation.schedule, status, fee: reservation.fee, extra });
-    if (reservation.rowRef) {
-      reservation.rowRef.dataset.customerName = customerName;
-      reservation.rowRef.dataset.customerEmail = customerEmail;
-      reservation.rowRef.dataset.customerPhone = customerPhone;
-      reservation.rowRef.dataset.specialRequests = specialRequests;
-      reservation.rowRef.dataset.preorderItems = JSON.stringify(reservation.preOrderItems);
-      reservation.rowRef.cells[1].textContent = tableCode;
-      reservation.rowRef.cells[2].textContent = reservation.date;
-      reservation.rowRef.cells[3].textContent = reservation.start || '';
-      reservation.rowRef.cells[4].textContent = reservation.end || '';
-      reservation.rowRef.cells[5].textContent = String(guests);
-      writeReservationRowStatus(reservation.rowRef, status);
-      reservation.rowRef.cells[7].textContent = reservation.fee;
-      reservation.rowRef.cells[8].textContent = String(extra);
-      refreshReservationRowActions(reservation.rowRef);
-    }
-    tableReservationEditDialog.close();
-    refreshActiveReservationDetails();
-    tableReservationDetailDialog.showModal();
-    render();
-    refreshActiveReservationDetails();
   });
 
   function openEdit(id) {
@@ -1864,9 +1901,12 @@
       formError.textContent = 'Choose a valid room or table type.';
       return;
     }
-    const type = tableTypes.find((item) => item.id === typeId);
     const existing = tables.find((table) => Number(table.id) === Number(editingId));
     const selectedStatus = statusInput.value;
+    if (usingMockTables) {
+      formError.textContent = 'Room and table data could not be loaded from the database. Reload and try again.';
+      return;
+    }
     if (existing && !allowedTableStatuses(getCurrentTableStatus(existing)).includes(selectedStatus)) {
       formError.textContent = 'Choose a status allowed from the table’s current status.';
       return;
@@ -1877,22 +1917,18 @@
       formError.textContent = 'That room or table code is already in use.';
       return;
     }
-    const updated = {
-      ...(existing || { id: Math.max(0, ...tables.map((table) => Number(table.id) || 0)) + 1, fee: Number(type.fee) || 0, occupants: [] }),
-      code: normalizedCode,
-      typeId,
-      type: type.name,
-      min,
-      max,
-      status: selectedStatus,
-    };
-    if (existing) {
-      tables = tables.map((table) => Number(table.id) === Number(editingId) ? updated : table);
-      tableStatusOverrides.set(String(updated.code).replace(/\s+/g, '').toUpperCase(), selectedStatus);
+    const saveButton = form.querySelector('[type="submit"]');
+    saveButton.disabled = true;
+    formError.textContent = '';
+    try {
+      await recordsRequest({ action: 'save', kind: 'table', id: existing?.id || 0, code: normalizedCode, typeId, min, max, status: selectedStatus });
+      dialog.close();
+      await loadManagerRecords();
+    } catch (saveError) {
+      formError.textContent = saveError.message;
+    } finally {
+      saveButton.disabled = false;
     }
-    else tables = [...tables, updated];
-    dialog.close();
-    render();
   });
 
   document.getElementById('add-table-button').addEventListener('click', openAdd);

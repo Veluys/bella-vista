@@ -14,7 +14,7 @@ requireRole('manager');
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/site-layout.css?v=4">
-  <link rel="stylesheet" href="manager.css?v=88">
+  <link rel="stylesheet" href="manager.css?v=89">
 </head>
 <body class="manager-page">
   <header class="manager-header">
@@ -84,7 +84,7 @@ requireRole('manager');
 
     <section class="manager-section reservations-section manager-view" id="reservations-view" role="tabpanel" aria-labelledby="reservations-tab" data-manager-view="reservations" hidden>
       <h2 class="manager-page-title" id="reservations-title">Reservations</h2>
-      <p class="section-subtitle">View reservation schedules, guest counts, and booking details.</p>
+      <p class="section-subtitle">View reservation schedules and manage bookings.</p>
       <div class="reservation-table-heading">
         <span></span>
         <button class="primary-button reservation-archives-button" id="reservation-archives-button" type="button">Reservation archives</button>
@@ -110,18 +110,8 @@ requireRole('manager');
       </form>
       <div class="reservations-table-wrap">
         <table class="reservations-table manager-data-table bvd-data-table">
-          <thead><tr><th>User ID</th><th>Table Code</th><th>Reservation Date</th><th>Start Time</th><th>End Time</th><th>Guests</th><th>Status</th><th>Reservation Fee Charged</th><th>Extra Persons</th><th>Actions</th></tr></thead>
-          <tbody>
-            <tr><td>3</td><td>S1</td><td>2026-11-03</td><td>10:00:00</td><td>12:00:00</td><td>2</td><td><span class="reservation-status confirmed">Confirmed</span></td><td>0.00</td><td>0</td><td><div class="reservation-row-actions"></div></td></tr>
-            <tr><td>4</td><td>S2</td><td>2026-11-03</td><td>12:00:00</td><td>14:00:00</td><td>4</td><td><span class="reservation-status pending">Pending</span></td><td>0.00</td><td>0</td><td><div class="reservation-row-actions"></div></td></tr>
-            <tr><td>5</td><td>S3</td><td>2026-11-04</td><td>14:00:00</td><td>16:00:00</td><td>2</td><td><span class="reservation-status completed">Completed</span></td><td>0.00</td><td>0</td><td><div class="reservation-row-actions"></div></td></tr>
-            <tr><td>3</td><td>F1</td><td>2026-11-04</td><td>10:00:00</td><td>12:00:00</td><td>6</td><td><span class="reservation-status confirmed">Confirmed</span></td><td>500.00</td><td>0</td><td><div class="reservation-row-actions"></div></td></tr>
-            <tr><td>4</td><td>F2</td><td>2026-11-05</td><td>12:00:00</td><td>14:00:00</td><td>8</td><td><span class="reservation-status cancelled">Cancelled</span></td><td>500.00</td><td>0</td><td><div class="reservation-row-actions"></div></td></tr>
-            <tr><td>5</td><td>F3</td><td>2026-11-05</td><td>16:00:00</td><td>18:00:00</td><td>5</td><td><span class="reservation-status no-show">No-Show</span></td><td>500.00</td><td>0</td><td><div class="reservation-row-actions"></div></td></tr>
-            <tr><td>3</td><td>VIP1</td><td>2026-11-06</td><td>10:00:00</td><td>12:00:00</td><td>18</td><td><span class="reservation-status confirmed">Confirmed</span></td><td>3400.00</td><td>3</td><td><div class="reservation-row-actions"></div></td></tr>
-            <tr><td>4</td><td>VIP2</td><td>2026-11-06</td><td>14:00:00</td><td>16:00:00</td><td>15</td><td><span class="reservation-status pending">Pending</span></td><td>2500.00</td><td>0</td><td><div class="reservation-row-actions"></div></td></tr>
-            <tr><td>5</td><td>VIP1</td><td>2026-11-07</td><td>18:00:00</td><td>20:00:00</td><td>20</td><td><span class="reservation-status completed">Completed</span></td><td>4000.00</td><td>5</td><td><div class="reservation-row-actions"></div></td></tr>
-          </tbody>
+          <thead><tr><th>Customer Name</th><th>Table Code</th><th>Reservation Date</th><th>Time Slot</th><th>Status</th><th>Actions</th></tr></thead>
+          <tbody></tbody>
         </table>
       </div>
     </section>
@@ -345,6 +335,7 @@ requireRole('manager');
         <label class="table-status-choice"><input type="radio" name="new_table_status" value="Occupied"><span><strong>Occupied</strong><small>Guests are currently seated</small></span></label>
         <label class="table-status-choice"><input type="radio" name="new_table_status" value="Clean-up"><span><strong>Clean-up</strong><small>Being cleared and prepared</small></span></label>
       </fieldset>
+      <p class="form-error" id="table-status-error" role="status"></p>
       <p class="table-status-note">This updates current availability only. Scheduled reservations stay unchanged.</p>
       <footer class="table-status-footer"><button class="secondary-button" type="button" id="cancel-table-status">Cancel</button><button class="primary-button" type="submit">Save status</button></footer>
     </form>
@@ -352,27 +343,27 @@ requireRole('manager');
   <dialog class="table-reservation-edit-dialog" id="table-reservation-edit-dialog" aria-labelledby="table-reservation-edit-title">
     <form id="table-reservation-edit-form" class="table-reservation-edit-content" method="dialog">
       <header class="table-reservation-edit-heading"><div><h2 id="table-reservation-edit-title">Edit reservation</h2><p id="table-reservation-edit-customer"></p></div><button class="dialog-x" type="button" id="close-table-reservation-edit" aria-label="Close">×</button></header>
-      <input id="edit-reservation-fee" type="hidden">
       <div class="table-reservation-edit-body">
         <div class="table-reservation-edit-main">
           <section class="reservation-edit-section">
             <h3>Contact details</h3>
             <div class="reservation-edit-fields">
-              <label>Full name<input id="edit-reservation-name" type="text" autocomplete="name" placeholder="Enter full name"></label>
-              <label>Email address<input id="edit-reservation-email" type="email" autocomplete="email" placeholder="Enter email address"></label>
-              <label>Contact number<input id="edit-reservation-phone" type="tel" autocomplete="tel" placeholder="Enter contact number"></label>
-              <label>Reservation status<select id="edit-reservation-status"><option>Pending</option><option>Confirmed</option><option>Completed</option><option>Cancelled</option><option>Rejected</option><option>No-Show</option></select></label>
+              <label class="reservation-edit-wide">Full name<input id="edit-reservation-name" type="text" autocomplete="name" readonly></label>
+              <label>Email address<input id="edit-reservation-email" type="email" autocomplete="email" readonly></label>
+              <label>Contact number<input id="edit-reservation-phone" type="tel" autocomplete="tel" readonly></label>
             </div>
           </section>
           <section class="reservation-edit-section">
             <h3>Reservation details</h3>
             <div class="reservation-edit-fields">
-              <label>Date<input id="edit-reservation-date" type="date"></label>
-              <label>Room / table<select id="edit-reservation-table"></select></label>
-              <label>Start time<input id="edit-reservation-start" type="time" step="60"></label>
-              <label>End time<input id="edit-reservation-end" type="time" step="60"></label>
-              <label>Guests<input id="edit-reservation-guests" type="number" min="1"></label>
-              <label>Extra persons<input id="edit-reservation-extra" type="number" min="0"></label>
+              <div class="reservation-edit-row">
+                <label>Date<input id="edit-reservation-date" type="date"></label>
+                <label>Room / table<select id="edit-reservation-table"></select></label>
+              </div>
+              <div class="reservation-edit-row">
+                <label>Reservation time<select id="edit-reservation-time-slot" required></select></label>
+                <label>Number of guests<input id="edit-reservation-guests" type="number" min="1" required><small id="edit-reservation-guests-hint"></small></label>
+              </div>
               <label class="reservation-edit-wide">Special requests<textarea id="edit-reservation-requests" rows="2" placeholder="Add dietary needs or other requests..."></textarea></label>
             </div>
           </section>
