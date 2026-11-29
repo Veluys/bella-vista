@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/reservation-lifecycle.php';
 requireRole('customer');
 
 $customerId = (int)($_SESSION['user_id'] ?? 0);
@@ -15,6 +16,7 @@ $reservations = [];
 
 try {
     $conn = getDB();
+    refreshReservationStatuses($conn);
     $profileQuery = $conn->prepare("SELECT ca.acc_id, ca.cust_id, ca.username, ca.password_hash, c.surname, c.firstname, c.middlename, c.email, c.phone_num FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE ca.acc_id = ? AND ca.cust_id = ? AND ca.is_archived = 0 LIMIT 1");
     $profileQuery->bind_param('ii', $accountId, $customerId);
     $profileQuery->execute();
@@ -127,7 +129,7 @@ try {
     }
 
     try {
-        $reservationQuery = $conn->prepare("SELECT r.reservation_id, r.table_id, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, tt.table_type_name, t.table_code, tt.reservation_fee, rp.charged_fee, rp.paid_amount, rp.pay_method, COALESCE(preorder.items, '') AS preorder_items FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id LEFT JOIN (SELECT o.reservation_id, GROUP_CONCAT(CONCAT(mi.item_name, ' × ', oi.quantity) ORDER BY mi.item_name SEPARATOR ', ') AS items FROM orders o JOIN order_items oi ON oi.order_id = o.order_id JOIN menu_items mi ON mi.menu_item_id = oi.menu_item_id WHERE o.is_preorder = 1 AND o.status <> 'cancelled' GROUP BY o.reservation_id) preorder ON preorder.reservation_id = r.reservation_id WHERE r.cust_id = ? ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
+        $reservationQuery = $conn->prepare("SELECT r.reservation_id, r.table_id, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, tt.table_type_name, t.table_code, tt.reservation_fee, rp.charged_fee, rp.paid_amount, rp.pay_method, COALESCE(preorder.items, '') AS preorder_items, COALESCE(refunds.refund_count, 0) AS refund_count, COALESCE(refunds.refund_amount, 0) AS refund_amount FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id LEFT JOIN (SELECT o.reservation_id, GROUP_CONCAT(CONCAT(mi.item_name, ' × ', oi.quantity) ORDER BY mi.item_name SEPARATOR ', ') AS items FROM orders o JOIN order_items oi ON oi.order_id = o.order_id JOIN menu_items mi ON mi.menu_item_id = oi.menu_item_id WHERE o.is_preorder = 1 AND o.status <> 'cancelled' GROUP BY o.reservation_id) preorder ON preorder.reservation_id = r.reservation_id LEFT JOIN (SELECT reservation_id, COUNT(*) AS refund_count, SUM(refund_amount) AS refund_amount FROM reservations_refund GROUP BY reservation_id) refunds ON refunds.reservation_id = r.reservation_id WHERE r.cust_id = ? ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
         $reservationQuery->bind_param('i', $customerId);
         $reservationQuery->execute();
         $reservations = $reservationQuery->get_result()->fetch_all(MYSQLI_ASSOC);
@@ -157,6 +159,9 @@ try {
     ] : ['surname' => '', 'firstName' => '', 'middleName' => '', 'email' => '', 'phone' => '', 'username' => ''];
 }
 
+$reservationTimezone = new DateTimeZone('Asia/Manila');
+$reservationNow = new DateTimeImmutable('now', $reservationTimezone);
+
 ?>
 <!doctype html>
 <html lang="en">
@@ -169,8 +174,8 @@ try {
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="reservations.css?v=2">
-  <link rel="stylesheet" href="account.css?v=3">
+  <link rel="stylesheet" href="reservations.css?v=3">
+  <link rel="stylesheet" href="account.css?v=4">
   <link rel="stylesheet" href="../css/site-layout.css?v=4">
 </head>
 <body class="account-page">
@@ -211,13 +216,19 @@ try {
           <?php foreach ($reservations as $reservation):
               $reference = sprintf('VR-%02d-%s-%d', (int)$reservation['table_id'], date('md', strtotime((string)$reservation['reservation_date'])), (int)$reservation['reservation_id']);
               $status = ucwords(str_replace('-', ' ', (string)$reservation['status']));
+              $reservationStart = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string)$reservation['reservation_date'] . ' ' . (string)$reservation['start_time'], $reservationTimezone);
+              $canCancel = strtolower((string)$reservation['status']) === 'confirmed' && $reservationStart !== false
+                  && ($reservationStart->getTimestamp() - $reservationNow->getTimestamp()) > 86400;
+              $tomorrowDate = $reservationNow->setTime(0, 0)->modify('+1 day')->format('Y-m-d');
+              $canEdit = strtolower((string)$reservation['status']) === 'confirmed' && (string)$reservation['reservation_date'] !== $tomorrowDate;
               $paid = (float)($reservation['paid_amount'] ?? 0);
-              $fee = (float)($reservation['charged_fee'] ?? $reservation['reservation_fee']);
+              $fee = (float)$reservation['reservation_fee'];
               $dateLabel = date('l, F d, Y', strtotime((string)$reservation['reservation_date']));
               $timeLabel = date('g:i A', strtotime((string)$reservation['start_time'])) . ' – ' . date('g:i A', strtotime((string)$reservation['end_time']));
           ?>
           <article class="account-reservation-card">
             <div class="account-receipt-head"><div><span>Reservation Reference Code:</span><strong><?= h($reference) ?></strong></div><div class="account-receipt-paid"><span><?= $paid > 0 ? 'Paid to Date:' : 'Amount Paid:' ?></span><strong>₱<?= number_format($paid, 2) ?></strong></div></div>
+            <?php if ((int)$reservation['refund_count'] > 0): ?><p class="account-refund-note">Refund recorded: ₱<?= number_format((float)$reservation['refund_amount'], 2) ?></p><?php endif; ?>
             <div class="account-reservation-details">
               <div><span>Date</span><strong><?= h($dateLabel) ?></strong></div><div><span>Time</span><strong><?= h($timeLabel) ?></strong></div>
               <div><span>Table</span><strong><?= h((string)$reservation['table_type_name'] . ' ' . (string)$reservation['table_code']) ?></strong></div><div><span>Guests</span><strong><?= (int)$reservation['guests_num'] ?> <?= (int)$reservation['guests_num'] === 1 ? 'person' : 'persons' ?></strong></div>
@@ -225,6 +236,7 @@ try {
               <div class="account-preorder"><span>Pre-Order</span><strong><?= h((string)($reservation['preorder_items'] ?: 'No pre-order recorded')) ?></strong></div>
             </div>
             <div class="account-reservation-meta"><span>Booking details from your reservation history.</span><span class="account-status status-<?= h(strtolower((string)$reservation['status'])) ?>">Status: <?= h($status) ?></span></div>
+            <?php if ($canEdit || $canCancel): ?><div class="account-reservation-actions"><?php if ($canEdit): ?><button class="account-reservation-edit" type="button" data-edit-reservation="<?= (int)$reservation['reservation_id'] ?>">Edit Reservation</button><?php endif; ?><?php if ($canCancel): ?><button type="button" data-cancel-reservation="<?= (int)$reservation['reservation_id'] ?>">Cancel Reservation</button><?php endif; ?></div><p class="reservation-action-feedback" data-reservation-feedback="<?= (int)$reservation['reservation_id'] ?>" role="status" aria-live="polite"></p><?php endif; ?>
           </article>
           <?php endforeach; ?>
         </div>
@@ -232,7 +244,8 @@ try {
     </section>
     <footer class="account-footer"><span>BELLA VISTA DINING</span><a href="../reservation.html">Book another table</a></footer>
   </main>
+  <script>window.CUSTOMER_RESERVATION_CSRF = <?= json_encode(csrfToken()) ?>;</script>
   <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="account.js?v=2" charset="utf-8" defer></script>
+  <script src="account.js?v=3" charset="utf-8" defer></script>
 </body>
 </html>

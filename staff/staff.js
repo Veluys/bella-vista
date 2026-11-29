@@ -1,29 +1,8 @@
 (() => {
-  const tables = [
-    { code: 'S1', type: 'Standard Room', min: 2, max: 4, status: 'Reserved', bookings: [['Melissa Mungcayo', 3, '12:00 PM - 2:00 PM'], ['Julija J.', 2, '8:00 PM - 10:00 PM']] },
-    { code: 'S2', type: 'Standard Room', min: 2, max: 4, status: 'Available', bookings: [] },
-    { code: 'S3', type: 'Standard Room', min: 2, max: 4, status: 'Occupied', bookings: [['JM De Guzman', 2, '10:00 AM - 12:00 PM'], ['Oliver Marquez', 3, '12:00 PM - 2:00 PM']] },
-    { code: 'S4', type: 'Standard Room', min: 2, max: 4, status: 'Occupied', bookings: [['Margo Mercado', 2, '10:00 AM - 12:00 PM'], ['Ashley Co', 3, '2:00 PM - 4:00 PM'], ['Antonio Luna', 4, '6:00 PM - 10:00 PM']] },
-    { code: 'F1', type: 'Family Room', min: 5, max: 8, status: 'Reserved', bookings: [['Kate Gonzales', 5, '10:00 AM - 1:00 PM'], ['Love Morales', 6, '8:00 PM - 10:00 PM']] },
-    { code: 'F2', type: 'Family Room', min: 5, max: 8, status: 'Available', bookings: [] },
-    { code: 'F3', type: 'Family Room', min: 5, max: 8, status: 'Available', bookings: [] },
-    { code: 'VIP 1', type: 'VIP Function Room', min: 9, max: 20, status: 'Reserved', bookings: [['Oscar Vargas', 15, '3:00 PM - 6:00 PM'], ['Ma. Faith Fudo', 10, '8:00 PM - 10:00 PM']] },
-    { code: 'VIP 2', type: 'VIP Function Room', min: 9, max: 20, status: 'Available', bookings: [] }
-  ];
-  const statuses = ['Pending', 'Preparing', 'Ready', 'Served'];
-  let orders = [
-    { id: 'ORD-104', status: 'Pending', table: 'S1', customer: 'Melissa Mungcayo', guests: 3, time: '10:15 AM', items: [['Crispy Pata', 1, 280], ['Iced Tea', 2, 90], ['Garlic Rice', 2, 45], ['Caesar Salad', 1, 210], ['Mango Graham Float', 1, 150], ['Sinigang na Hipon', 1, 340]], total: 1250 },
-    { id: 'ORD-105', status: 'Pending', table: 'F1', customer: 'Kate Gonzales', guests: 5, time: '10:22 AM', items: [['Beef Kare-Kare', 2, 380], ['Garlic Rice', 5, 45]], total: 985 },
-    { id: 'ORD-106', status: 'Pending', table: 'S3', customer: 'JM De Guzman', guests: 2, time: '10:28 AM', items: [['Bulalo', 1, 420], ['Fresh Fruit Shake', 2, 120]], total: 660 },
-    { id: 'ORD-107', status: 'Pending', table: 'VIP1', customer: 'Oscar Vargas', guests: 15, time: '10:34 AM', items: [['Sinigang na Hipon', 2, 340], ['Steamed Rice', 4, 40]], total: 840 },
-    { id: 'ORD-108', status: 'Preparing', table: 'S4', customer: 'Margo Mercado', guests: 2, time: '10:05 AM', items: [['Crispy Pata', 1, 280], ['Caesar Salad', 1, 210]], total: 490 },
-    { id: 'ORD-109', status: 'Ready', table: 'F2', customer: 'Walk-in', guests: 2, time: '10:02 AM', items: [['Beef Kare-Kare', 1, 380], ['Iced Tea', 1, 45]], total: 425 },
-    { id: 'ORD-110', status: 'Ready', table: 'S2', customer: 'Walk-in', guests: 2, time: '10:08 AM', items: [['Calamares', 2, 220], ['Garlic Rice', 2, 45]], total: 530 },
-    { id: 'ORD-111', status: 'Ready', table: 'F3', customer: 'Walk-in', guests: 4, time: '10:12 AM', items: [['Chicken Adobo', 2, 260], ['Mango Graham Float', 1, 150]], total: 670 },
-    { id: 'ORD-112', status: 'Ready', table: 'S3', customer: 'Oliver Marquez', guests: 3, time: '10:18 AM', items: [['Pork Sisig', 1, 290], ['Fresh Fruit Shake', 1, 120]], total: 410 },
-    { id: 'ORD-113', status: 'Served', table: 'VIP2', customer: 'Walk-in', guests: 5, time: '9:42 AM', items: [['Beef Kare-Kare', 1, 380], ['Steamed Rice', 2, 40]], total: 460 },
-    { id: 'ORD-114', status: 'Served', table: 'F1', customer: 'Love Morales', guests: 6, time: '9:50 AM', items: [['Halo-Halo Cheesecake', 2, 180], ['Coffee Jelly', 1, 120]], total: 480 }
-  ];
+  let tables = [];
+  const statuses = ['Pending', 'Preparing', 'Served', 'Cancelled'];
+  let orders = [];
+  let staffCsrfToken = '';
 
   const escapeHtml = (value) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
   const metricsNode = document.getElementById('staff-table-metrics');
@@ -123,8 +102,8 @@
     const statusNode = document.getElementById('staff-table-reservations-status');
     statusNode.className = `table-status-pill ${staffTableStatusClass(table.status)}`;
     statusNode.textContent = table.status;
-    document.getElementById('staff-table-reservations-count').textContent = `${table.bookings.length} reservation${table.bookings.length === 1 ? '' : 's'}`;
-    tableReservationsList.innerHTML = table.bookings.length ? table.bookings.map(([name, guests, schedule], index) => `<tr class="staff-reservation-row" tabindex="0" role="button" aria-label="View reservation for ${escapeHtml(name)}" data-staff-booking-index="${index}"><td><strong>${escapeHtml(name)}</strong></td><td>${guests} ${guests === 1 ? 'person' : 'persons'}</td><td>${escapeHtml(schedule)}</td></tr>`).join('') : '<tr class="table-reservations-empty"><td colspan="3">No reservations for this room or table.</td></tr>';
+    document.getElementById('staff-table-reservations-count').textContent = `${table.bookings.length} reservation${table.bookings.length === 1 ? '' : 's'} today`;
+    tableReservationsList.innerHTML = table.bookings.length ? table.bookings.map((booking, index) => `<tr class="staff-reservation-row" tabindex="0" role="button" aria-label="View reservation for ${escapeHtml(booking.customer)}" data-staff-booking-index="${index}"><td><strong>${escapeHtml(booking.customer)}</strong></td><td>${booking.guests} ${booking.guests === 1 ? 'person' : 'persons'}</td><td>${escapeHtml(`${formatStaffTime(booking.start)} – ${formatStaffTime(booking.end)}`)}</td></tr>`).join('') : '<tr class="table-reservations-empty"><td colspan="3">No reservations for this room or table today.</td></tr>';
     if (!tableReservationsDialog.open) tableReservationsDialog.showModal();
   }
 
@@ -133,19 +112,25 @@
     const booking = table?.bookings[Number(index)];
     if (!table || !booking) return;
     activeStaffBooking = { table, booking };
-    const [name, guests, schedule] = booking;
-    document.getElementById('staff-table-reservation-customer').textContent = `${name} · ${table.code} · Reservation information`;
-    document.getElementById('staff-detail-user-id').textContent = '—';
+    document.getElementById('staff-table-reservation-customer').textContent = `${booking.customer} · ${table.code} · Reservation information`;
+    document.getElementById('staff-detail-user-id').textContent = String(booking.customerId);
     document.getElementById('staff-detail-table').textContent = table.code;
-    document.getElementById('staff-detail-date').textContent = '—';
-    document.getElementById('staff-detail-start').textContent = displayStaffTime(schedule, 0);
-    document.getElementById('staff-detail-end').textContent = displayStaffTime(schedule, 1);
-    document.getElementById('staff-detail-guests').textContent = String(guests);
-    document.getElementById('staff-detail-status').textContent = '—';
-    document.getElementById('staff-detail-fee').textContent = '—';
-    document.getElementById('staff-detail-extra').textContent = '—';
+    document.getElementById('staff-detail-date').textContent = booking.date;
+    document.getElementById('staff-detail-start').textContent = formatStaffTime(booking.start);
+    document.getElementById('staff-detail-end').textContent = formatStaffTime(booking.end);
+    document.getElementById('staff-detail-guests').textContent = String(booking.guests);
+    document.getElementById('staff-detail-status').textContent = booking.status;
+    document.getElementById('staff-detail-fee').textContent = orderAmount(booking.fee);
+    document.getElementById('staff-detail-extra').textContent = String(booking.extra);
     tableReservationsDialog.close();
     tableReservationDetailDialog.showModal();
+  }
+
+  function formatStaffTime(value) {
+    const match = String(value || '').match(/^(\d{2}):(\d{2})/);
+    if (!match) return String(value || '—');
+    const hour = Number(match[1]);
+    return `${hour % 12 || 12}:${match[2]} ${hour >= 12 ? 'PM' : 'AM'}`;
   }
 
   function openStaffTableStatus(code) {
@@ -172,9 +157,9 @@
     const counts = Object.fromEntries(statuses.map((status) => [status, orders.filter((order) => order.status === status).length]));
     orderMetricsNode.innerHTML = statuses.map((status) => `<article class="metric-card"><strong>${counts[status]}</strong><span>${status}</span></article>`).join('');
     ordersGrid.innerHTML = orders.length ? orders.map((order) => {
-      const nextStatus = statuses[statuses.indexOf(order.status) + 1];
-      const nextStatusLabel = nextStatus === 'Preparing' ? 'Mark as Preparing' : nextStatus === 'Ready' ? 'Mark as Ready' : nextStatus === 'Served' ? 'Mark as Served' : 'Served';
-      return `<tr><td>${escapeHtml(order.orderNumber || order.displayId || '—')}</td><td><strong>${escapeHtml(order.customer)}</strong></td><td>${escapeHtml(order.table)}</td><td>${escapeHtml(order.placedDate || '—')}</td><td><span class="status-pill order-status ${order.status.toLowerCase()}">${escapeHtml(order.status)}</span></td><td><button class="staff-view-order-button" type="button" data-view-order="${escapeHtml(order.id)}">View details</button></td><td>${nextStatus ? `<button class="primary-button staff-next-status-button" type="button" data-advance-order="${escapeHtml(order.id)}">${nextStatusLabel}</button>` : `<button class="primary-button staff-next-status-button is-served" type="button" disabled aria-disabled="true">Served</button>`}</td></tr>`;
+      const nextStatus = order.status === 'Pending' ? 'Preparing' : order.status === 'Preparing' ? 'Served' : '';
+      const nextStatusLabel = nextStatus === 'Preparing' ? 'Mark as Preparing' : 'Mark as Served';
+      return `<tr><td>${escapeHtml(order.orderNumber || order.displayId || '—')}</td><td><strong>${escapeHtml(order.customer)}</strong></td><td>${escapeHtml(order.table)}</td><td>${escapeHtml(order.placedDate || '—')}</td><td><span class="status-pill order-status ${order.status.toLowerCase()}">${escapeHtml(order.status)}</span></td><td><button class="staff-view-order-button" type="button" data-view-order="${escapeHtml(order.id)}">View details</button></td><td>${nextStatus ? `<button class="primary-button staff-next-status-button" type="button" data-advance-order="${escapeHtml(order.id)}">${nextStatusLabel}</button>` : `<button class="primary-button staff-next-status-button is-served" type="button" disabled aria-disabled="true">${escapeHtml(order.status)}</button>`}</td></tr>`;
     }).join('') : '<tr><td class="staff-orders-empty" colspan="7">No orders to display.</td></tr>';
     ordersGrid.querySelectorAll('[data-view-order]').forEach((button) => button.addEventListener('click', () => openOrderDetails(button.dataset.viewOrder)));
     ordersGrid.querySelectorAll('[data-advance-order]').forEach((button) => button.addEventListener('click', () => advanceOrder(button.dataset.advanceOrder, false)));
@@ -183,9 +168,9 @@
   function openOrderDetails(orderId) {
     const order = orders.find((item) => item.id === orderId);
     if (!order) return;
-    const nextStatus = statuses[statuses.indexOf(order.status) + 1];
+    const nextStatus = order.status === 'Pending' ? 'Preparing' : order.status === 'Preparing' ? 'Served' : '';
     const itemRows = order.items.map(([name, quantity, unitPrice]) => `<tr><td>${escapeHtml(name)}</td><td>${quantity}x</td><td>${orderAmount(unitPrice * quantity)}</td></tr>`).join('');
-    const advanceLabel = nextStatus === 'Preparing' ? 'Mark as Preparing' : nextStatus === 'Ready' ? 'Mark as Ready' : nextStatus === 'Served' ? 'Mark as Served' : '';
+    const advanceLabel = nextStatus === 'Preparing' ? 'Mark as Preparing' : nextStatus === 'Served' ? 'Mark as Served' : '';
     const advanceButton = advanceLabel ? `<button class="primary-button staff-order-advance" type="button" data-staff-advance-order="${escapeHtml(order.id)}">${advanceLabel}</button>` : '<span class="staff-order-served-note">Order served</span>';
     const archiveButton = order.status === 'Served' ? `<button class="secondary-button staff-order-archive-action" type="button" data-staff-archive-order="${escapeHtml(order.id)}">Archive order</button>` : '';
     orderDetailCard.innerHTML = `<section class="staff-order-customer-summary"><div><span class="staff-order-summary-label">Customer</span><h3>${escapeHtml(order.customer)}</h3></div><span class="status-pill order-status ${order.status.toLowerCase()}">${escapeHtml(order.status)}</span><strong>${escapeHtml(order.table)}: ${order.guests} persons</strong><span>Order ID: ${escapeHtml(order.orderNumber || order.displayId || '—')} <i aria-hidden="true">·</i> Placed date: ${escapeHtml(order.placedDate || '—')}</span></section><table class="staff-order-items-table"><thead><tr><th>Dish</th><th>Quantity</th><th>Amount</th></tr></thead><tbody>${itemRows}</tbody><tfoot><tr><th colspan="2">Order total</th><td>${orderAmount(order.total)}</td></tr></tfoot></table><footer class="staff-order-detail-actions"><button class="secondary-button" type="button" id="close-staff-order-detail">Close</button><div>${archiveButton}${advanceButton}</div></footer>`;
@@ -198,7 +183,7 @@
   function advanceOrder(orderId, reopenDetails = true) {
     const order = orders.find((item) => item.id === orderId);
     if (!order) return;
-    const nextStatus = statuses[statuses.indexOf(order.status) + 1];
+    const nextStatus = order.status === 'Pending' ? 'Preparing' : order.status === 'Preparing' ? 'Served' : '';
     if (!nextStatus) return;
     if (nextStatus === 'Served') {
       selectedOrderId = order.id;
@@ -209,9 +194,10 @@
       confirmDialog.showModal();
       return;
     }
-    order.status = nextStatus;
-    renderOrders();
-    if (reopenDetails) openOrderDetails(order.id);
+    postStaffAction({ action: 'update-order-status', orderId: order.id, status: nextStatus.toLowerCase() })
+      .then(() => loadStaffRecords())
+      .then(() => { if (reopenDetails) openOrderDetails(order.id); })
+      .catch((error) => window.alert(error.message));
   }
 
   function renderOrderArchives() {
@@ -247,14 +233,19 @@
     if (orderArchivesDialog.open) renderOrderArchives();
   }
 
-  function finishSelectedOrder() {
+  async function finishSelectedOrder() {
     const order = orders.find((item) => item.id === selectedOrderId);
     if (!order) return;
     if (selectedOrderAction === 'archive' && order.status === 'Served') {
       archiveSelectedOrder(order);
-    } else if (selectedOrderAction === 'serve' && order.status === 'Ready') {
-      order.status = 'Served';
-      order.justCompleted = true;
+    } else if (selectedOrderAction === 'serve' && order.status === 'Preparing') {
+      try {
+        await postStaffAction({ action: 'update-order-status', orderId: order.id, status: 'served' });
+        await loadStaffRecords();
+      } catch (error) {
+        window.alert(error.message);
+        return;
+      }
     } else {
       return;
     }
@@ -431,16 +422,49 @@
   document.getElementById('close-staff-table-status').addEventListener('click', () => tableStatusDialog.close());
   document.getElementById('cancel-staff-table-status').addEventListener('click', () => tableStatusDialog.close());
   tableStatusDialog.addEventListener('click', (event) => { if (event.target === tableStatusDialog) tableStatusDialog.close(); });
-  document.getElementById('staff-table-status-form').addEventListener('submit', (event) => {
+  document.getElementById('staff-table-status-form').addEventListener('submit', async (event) => {
     event.preventDefault();
     const table = tables.find((item) => item.code === activeStaffTableCode);
     const selected = document.querySelector('#staff-table-status-form [name="staff_new_table_status"]:checked');
     if (!table || !selected || !allowedStaffTableStatuses(table.status).includes(selected.value)) return;
-    table.status = selected.value;
-    tableStatusDialog.close();
-    renderTables();
+    try {
+      await postStaffAction({ action: 'update-table-status', tableCode: table.code, status: selected.value.toLowerCase() });
+      await loadStaffRecords();
+      tableStatusDialog.close();
+    } catch (error) {
+      window.alert(error.message);
+    }
   });
 
-  renderTables();
-  renderOrders();
+  async function postStaffAction(payload) {
+    const response = await fetch('records.php', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ ...payload, csrfToken: staffCsrfToken }),
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || 'The change could not be saved.');
+    return result;
+  }
+
+  async function loadStaffRecords() {
+    const response = await fetch('records.php', { headers: { Accept: 'application/json' }, cache: 'no-store' });
+    const result = await response.json();
+    if (!response.ok || !result.success) throw new Error(result.error || 'Staff records could not be loaded.');
+    staffCsrfToken = result.csrfToken;
+    tables = result.tables || [];
+    orders = result.orders || [];
+    renderTables();
+    renderOrders();
+  }
+
+  loadStaffRecords().catch((error) => {
+    tableGrid.innerHTML = `<tr><td class="table-availability-empty" colspan="6">${escapeHtml(error.message)}</td></tr>`;
+    ordersGrid.innerHTML = `<tr><td class="staff-orders-empty" colspan="7">${escapeHtml(error.message)}</td></tr>`;
+  });
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) {
+      loadStaffRecords().catch(() => {});
+    }
+  }, 60000);
 })();

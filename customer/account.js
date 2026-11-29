@@ -43,3 +43,44 @@ document.querySelectorAll('[data-password-toggle]').forEach(button => {
     button.setAttribute('aria-label', `${show ? 'Hide' : 'Show'} ${label}`);
   });
 });
+
+const reservationList = document.querySelector('.account-reservation-list');
+reservationList?.addEventListener('click', async event => {
+  const editButton = event.target.closest('[data-edit-reservation]');
+  if (editButton) {
+    sessionStorage.setItem('bellaAccountMode', '1');
+    sessionStorage.setItem('bellaEditReservation', '1');
+    sessionStorage.setItem('bellaEditReservationId', String(Number(editButton.dataset.editReservation)));
+    sessionStorage.removeItem('bellaLastReservation');
+    window.location.assign('../reservation.html');
+    return;
+  }
+  const button = event.target.closest('[data-cancel-reservation]');
+  if (!button) return;
+  const reservationId = Number(button.dataset.cancelReservation);
+  if (!reservationId || !window.confirm('Cancel this reservation? Any payment on record will be marked as refunded.')) return;
+
+  button.disabled = true;
+  const feedback = reservationList.querySelector(`[data-reservation-feedback="${reservationId}"]`);
+  if (feedback) feedback.textContent = 'Cancelling reservation…';
+  try {
+    const response = await fetch('cancel-reservation.php', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': String(window.CUSTOMER_RESERVATION_CSRF || '')
+      },
+      body: JSON.stringify({ reservationId })
+    });
+    const result = await response.json();
+    if (!response.ok || !result.success) {
+      throw new Error(result.error || 'This reservation could not be cancelled. Please try again.');
+    }
+    window.location.reload();
+  } catch (error) {
+    if (feedback) feedback.textContent = error.message || 'This reservation could not be cancelled. Please try again.';
+    button.disabled = false;
+  }
+});

@@ -31,8 +31,26 @@ try {
         ];
     }
 
+    $customer = null;
+    if (($_SESSION['role'] ?? '') === 'customer' && (int)($_SESSION['user_id'] ?? 0) > 0) {
+        $customerStmt = $conn->prepare('SELECT surname, firstname, middlename, email, phone_num FROM customers WHERE cust_id = ? LIMIT 1');
+        $customerId = (int)$_SESSION['user_id'];
+        $customerStmt->bind_param('i', $customerId);
+        $customerStmt->execute();
+        $customerRow = $customerStmt->get_result()->fetch_assoc();
+        if ($customerRow) {
+            $customer = [
+                'surname' => (string)$customerRow['surname'],
+                'firstName' => (string)$customerRow['firstname'],
+                'middleName' => (string)($customerRow['middlename'] ?? ''),
+                'email' => (string)$customerRow['email'],
+                'phone' => (string)$customerRow['phone_num'],
+            ];
+        }
+    }
+
     $conn->close();
-    respond(['success' => true, 'csrfToken' => csrfToken(), 'items' => $items]);
+    respond(['success' => true, 'csrfToken' => csrfToken(), 'customer' => $customer, 'items' => $items]);
 } catch (mysqli_sql_exception $exception) {
     if (isset($conn) && $conn instanceof mysqli) {
         $conn->close();

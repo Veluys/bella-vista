@@ -450,8 +450,7 @@
       const restore = `<button class="unarchive-button" type="button" data-unarchive="${escapeHtml(id)}" data-unarchive-kind="${kind}">Unarchive</button>`;
       if (kind === 'menu') return `<tr><td>${escapeHtml(id)}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.description)}</td><td>${escapeHtml(item.category)}</td><td>${Number(item.prepMinutes)} min</td><td>₱${Number(item.price).toLocaleString('en-PH', { minimumFractionDigits: 2 })}</td><td>${restore}</td></tr>`;
       if (kind === 'staff') {
-        const accountId = /^\d+$/.test(id) ? `${String(item.role).toLowerCase() === 'manager' ? 'MAN' : 'STA'}-${id.padStart(3, '0')}` : id;
-        return `<tr><td>${escapeHtml(accountId)}</td><td>${escapeHtml(item.fullname)}</td><td>${escapeHtml(item.email)}</td><td>${escapeHtml(item.role)}</td><td><span class="staff-status inactive">${escapeHtml(item.status || 'Inactive')}</span></td><td>${restore}</td></tr>`;
+        return `<tr><td>${escapeHtml(item.fullname)}</td><td>${escapeHtml(item.email)}</td><td>${escapeHtml(item.role)}</td><td><span class="staff-status inactive">${escapeHtml(item.status || 'Inactive')}</span></td><td>${restore}</td></tr>`;
       }
       if (kind === 'tables') return `<tr><td>${escapeHtml(item.code)}</td><td>${escapeHtml(item.type)}</td><td>${Number(item.min)}–${Number(item.max)} persons</td><td>${escapeHtml(item.status)}</td><td>${restore}</td></tr>`;
       return `<tr><td>${escapeHtml('CUST-' + item.customerId)}</td><td>${escapeHtml(item.name)}</td><td>${escapeHtml(item.email)}</td><td>${escapeHtml(item.phone)}</td><td>${escapeHtml(item.username)}</td><td>${restore}</td></tr>`;
@@ -567,7 +566,7 @@
       }
       const headers = {
         menu: ['ID', 'Dish', 'Description', 'Category', 'Prep Time', 'Price', ''],
-        staff: ['Account ID', 'Full Name', 'Email', 'Role', 'Status', 'Actions'],
+        staff: ['Full Name', 'Email', 'Role', 'Status', 'Actions'],
         tables: ['Code', 'Type', 'Capacity', 'Status', 'Action'],
         customers: ['Account ID', 'Customer', 'Email', 'Phone Number', 'Username', '']
       }[kind];
@@ -754,6 +753,7 @@
   }
 
   function renderCustomers() {
+    if (!customerRows || !inquiryRows) return;
     const normalizedCustomerSearch = customerSearch.trim().toLocaleLowerCase();
     const visibleCustomers = customers.filter((customer) => {
       const matchesSearch = !normalizedCustomerSearch || [customer.id, customer.name, customer.email].some((value) => String(value).toLocaleLowerCase().includes(normalizedCustomerSearch));
@@ -818,28 +818,28 @@
     }));
   }
 
-  document.getElementById('customer-search').addEventListener('input', (event) => {
+  document.getElementById('customer-search')?.addEventListener('input', (event) => {
     customerSearch = event.currentTarget.value;
     renderCustomers();
   });
-  document.getElementById('customer-status-filter').addEventListener('change', (event) => {
+  document.getElementById('customer-status-filter')?.addEventListener('change', (event) => {
     customerStatusFilter = event.currentTarget.value;
     renderCustomers();
   });
-  document.getElementById('inquiry-search').addEventListener('input', (event) => {
+  document.getElementById('inquiry-search')?.addEventListener('input', (event) => {
     inquirySearch = event.currentTarget.value;
     renderCustomers();
   });
-  document.getElementById('inquiry-status-filter').addEventListener('change', (event) => {
+  document.getElementById('inquiry-status-filter')?.addEventListener('change', (event) => {
     inquiryStatusFilter = event.currentTarget.value;
     renderCustomers();
   });
-  document.getElementById('inquiry-archives-button').addEventListener('click', async () => {
+  document.getElementById('inquiry-archives-button')?.addEventListener('click', async () => {
     try { await renderInquiryArchives(); } catch (error) { document.getElementById('inquiry-archives-count').textContent = error.message; }
     inquiryArchivesDialog.showModal();
   });
-  document.getElementById('close-inquiry-archives').addEventListener('click', () => inquiryArchivesDialog.close());
-  inquiryArchivesDialog.addEventListener('click', (event) => { if (event.target === inquiryArchivesDialog) inquiryArchivesDialog.close(); });
+  document.getElementById('close-inquiry-archives')?.addEventListener('click', () => inquiryArchivesDialog.close());
+  inquiryArchivesDialog?.addEventListener('click', (event) => { if (event.target === inquiryArchivesDialog) inquiryArchivesDialog.close(); });
 
   function showCustomerDialog(title, summary, body, mode) {
     document.getElementById('customer-dialog-title').textContent = title;
@@ -1037,7 +1037,7 @@
     staffRows.innerHTML = staffAccounts.map((staff) => {
       const statusClassName = staff.status.toLowerCase() === 'active' ? 'active' : 'inactive';
       const isCurrentManager = staff.role === 'Manager' && Number(window.MANAGER_CURRENT_ACCOUNT_ID) > 0 && Number(staff.id) === Number(window.MANAGER_CURRENT_ACCOUNT_ID);
-      return '<tr><td>' + escapeHtml(staff.id) + '</td><td>' + escapeHtml(staff.fullname) + '</td><td>' + escapeHtml(staff.email) + '</td><td>' + escapeHtml(staff.role) + '</td><td><span class="staff-status ' + statusClassName + '">' + escapeHtml(staff.status) + '</span></td><td><div class="action-cell staff-action-cell"><button class="small-button edit-button" type="button" data-staff-edit="' + escapeHtml(staff.id) + '">Edit</button><button class="small-button delete-button" type="button" data-staff-archive="' + escapeHtml(staff.id) + '"' + (isCurrentManager ? ' disabled title="You cannot archive the account currently in use."' : '') + '>Archive</button></div></td></tr>';
+      return '<tr><td>' + escapeHtml(staff.fullname) + '</td><td>' + escapeHtml(staff.email) + '</td><td>' + escapeHtml(staff.role) + '</td><td><span class="staff-status ' + statusClassName + '">' + escapeHtml(staff.status) + '</span></td><td><div class="action-cell staff-action-cell"><button class="small-button edit-button" type="button" data-staff-edit="' + escapeHtml(staff.id) + '">Edit</button><button class="small-button delete-button" type="button" data-staff-archive="' + escapeHtml(staff.id) + '"' + (isCurrentManager ? ' disabled title="You cannot archive the account currently in use."' : '') + '>Archive</button></div></td></tr>';
     }).join('');
     const managerCount = staffAccounts.filter((staff) => staff.role === 'Manager').length;
     const staffCount = staffAccounts.filter((staff) => staff.role === 'Staff').length;
@@ -1315,7 +1315,6 @@
     const cancelAllowed = ['confirmed', 'approved', 'active'].includes(normalizedStatus);
     document.getElementById('cancel-accepted-reservation').hidden = !cancelAllowed;
     document.getElementById('cancel-accepted-reservation').disabled = !cancelAllowed;
-    document.getElementById('mark-reservation-complete').hidden = !accepted;
     document.getElementById('archive-table-reservation').hidden = !(completed || cancelled || rejected);
   }
 
@@ -1409,7 +1408,7 @@
     const currentStatus = String(reservation.status || '').toLowerCase();
     const statusOptions = currentStatus === 'confirmed'
       ? [['confirmed', 'Confirmed'], ['cancelled', 'Cancelled']]
-      : [['ongoing', 'Ongoing'], ['completed', 'Completed']];
+      : [['ongoing', 'Ongoing']];
     statusSelect.innerHTML = statusOptions.map(([value, label]) => `<option value="${value}">${label}</option>`).join('');
     statusSelect.value = currentStatus;
 
@@ -1732,7 +1731,6 @@
   document.getElementById('edit-table-reservation').addEventListener('click', openReservationEdit);
   document.getElementById('approve-table-reservation').addEventListener('click', () => updateActiveReservationStatus('Confirmed'));
   document.getElementById('reject-table-reservation').addEventListener('click', () => openReservationConfirmation('reject'));
-  document.getElementById('mark-reservation-complete').addEventListener('click', () => updateActiveReservationStatus('Completed'));
   document.getElementById('cancel-accepted-reservation').addEventListener('click', () => {
     openReservationConfirmation('cancel');
   });
@@ -1839,7 +1837,7 @@
     }
     const isMonday = date && new Date(`${date}T00:00:00Z`).getUTCDay() === 1;
     const currentStatus = String(reservation.status || '').toLowerCase();
-    const allowedStatuses = currentStatus === 'confirmed' ? ['confirmed', 'cancelled'] : ['ongoing', 'completed'];
+    const allowedStatuses = currentStatus === 'confirmed' ? ['confirmed', 'cancelled'] : ['ongoing'];
     if (!allowedStatuses.includes(status)) {
       error.textContent = 'Choose a valid status change for this reservation.';
       return;
@@ -2178,4 +2176,9 @@
   renderMenu();
   render();
   void loadManagerRecords();
+  window.setInterval(() => {
+    if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) {
+      void loadManagerRecords();
+    }
+  }, 60000);
 })();

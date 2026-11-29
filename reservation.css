@@ -214,10 +214,11 @@
 .payment-choice strong{font-size:12px}
 .payment-choice small{font-size:10px;line-height:1.45}
 .payment-choice-amount{flex:0 0 auto;margin-left:auto;color:#850006;font-size:14px;font-weight:600;white-space:nowrap}
-.payment-method-section[hidden]{display:none}
-.payment-method-grid .payment-choice{min-height:64px}
 .payment-calculation .payment-total-row{margin-top:3px;padding-top:10px;border-top:1px solid #dacebb;color:#49372c;font-weight:600}
 .payment-calculation .payment-total-row b{color:#850006}
+.payment-edit-note{margin:0 0 12px;color:#766555;font-size:11px;line-height:1.5}
+.payment-calculation .payment-refund-row{margin-top:3px;padding-top:10px;border-top:1px solid #cbd7bf;color:#42603c;font-weight:600}
+.payment-calculation .payment-refund-row b{color:#42603c}
 @media(max-width:680px){
  .payment-section-label{font-size:12px}
  .payment-choice{min-height:68px;padding:12px}

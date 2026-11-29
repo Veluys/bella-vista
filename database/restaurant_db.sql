@@ -67,7 +67,7 @@ CREATE TABLE `reservations` (
   `end_time` time NOT NULL CHECK (end_time > start_time),
   `notes` TEXT NULL DEFAULT NULL,
   `guests_num` int NOT NULL CHECK (guests_num > 0),
-  `status` ENUM('confirmed', 'completed', 'cancelled', 'no-show') NOT NULL,
+  `status` ENUM('confirmed', 'ongoing', 'completed', 'cancelled', 'no-show') NOT NULL,
   `created_datetime` DATETIME NOT NULL,
   `updated_datetime` DATETIME,
   `cancelled_datetime` DATETIME,

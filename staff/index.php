@@ -55,7 +55,7 @@ requireRole('staff');
 
     <section class="manager-section manager-view orders-section staff-orders-section" id="staff-orders-view" role="tabpanel" aria-labelledby="staff-orders-tab" data-staff-view="orders" hidden>
       <h2>Orders</h2>
-      <p class="section-subtitle">Track orders from pending to preparation, ready, and served.</p>
+      <p class="section-subtitle">Orders for today’s reservations, grouped by pending, preparing, served, and cancelled.</p>
       <div class="metric-grid order-metrics" id="staff-order-metrics" aria-live="polite"></div>
       <div class="orders-heading"><h3>Order Queue</h3><div class="staff-orders-heading-actions"><button class="primary-button staff-order-archives-button" id="staff-order-archives-button" type="button">Order archives</button></div></div>
       <div class="staff-orders-table-wrap">
@@ -121,7 +121,7 @@ requireRole('staff');
         <button class="dialog-x" type="button" id="close-staff-table-reservation-detail" aria-label="Close">×</button>
       </header>
       <dl class="table-reservation-detail-grid">
-        <div><dt>User ID</dt><dd id="staff-detail-user-id">—</dd></div>
+        <div><dt>Customer ID</dt><dd id="staff-detail-user-id">—</dd></div>
         <div><dt>Table code</dt><dd id="staff-detail-table">—</dd></div>
         <div><dt>Reservation date</dt><dd id="staff-detail-date">—</dd></div>
         <div><dt>Start time</dt><dd id="staff-detail-start">—</dd></div>
@@ -189,6 +189,6 @@ requireRole('staff');
 
   <script>window.STAFF_PROFILE_ACCOUNT_ID = <?= json_encode((int)($_SESSION['account_id'] ?? 0)) ?>; window.STAFF_PROFILE_SURNAME = <?= json_encode((string)($_SESSION['surname'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>; window.STAFF_PROFILE_FIRSTNAME = <?= json_encode((string)($_SESSION['firstname'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>; window.STAFF_PROFILE_MIDDLENAME = <?= json_encode((string)($_SESSION['middlename'] ?? ''), JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;</script>
   <script src="../js/form-validation.js?v=2" defer></script>
-  <script src="staff.js?v=9" defer></script>
+  <script src="staff.js?v=10" defer></script>
 </body>
 </html>

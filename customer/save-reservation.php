@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/reservation-lifecycle.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -59,6 +60,7 @@ $endTime = DateTimeImmutable::createFromFormat('!H:i', $start)->modify('+2 hours
 
 try {
     $conn = getDB();
+    refreshReservationStatuses($conn);
     $conn->begin_transaction();
 
     // Locking the table row serializes reservations for this table while we check overlaps.

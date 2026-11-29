@@ -2,6 +2,7 @@
 require_once __DIR__ . '/../includes/auth.php';
 requireRole('manager');
 require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/reservation-lifecycle.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -348,6 +349,7 @@ function archivedRecords(mysqli $conn, string $kind): array
 
 try {
     $conn = getDB();
+    refreshReservationStatuses($conn);
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         if (isset($_GET['archives'])) {
             $kind = (string)$_GET['archives'];
@@ -583,9 +585,9 @@ try {
         if (!in_array($currentStatus, ['confirmed', 'ongoing'], true)) {
             $rejectEdit('Only confirmed or ongoing reservations can be edited.');
         }
-        $allowedStatuses = $currentStatus === 'confirmed' ? ['confirmed', 'cancelled'] : ['ongoing', 'completed'];
+        $allowedStatuses = $currentStatus === 'confirmed' ? ['confirmed', 'cancelled'] : ['ongoing'];
         if (!in_array($requestedStatus, $allowedStatuses, true)) {
-            $rejectEdit('Confirmed reservations can only be cancelled, and ongoing reservations can only be completed.', 400);
+            $rejectEdit('Confirmed reservations can only be cancelled. Ongoing reservations keep their status until the scheduled end time.', 400);
         }
         if ($currentStatus === 'confirmed' && $requestedStatus === 'cancelled') {
             $cancelStmt = $conn->prepare("UPDATE reservations SET status = 'cancelled', cancelled_datetime = NOW(), edit_frequency = edit_frequency + 1, updated_datetime = NOW() WHERE reservation_id = ? AND edit_frequency < 3 AND status = 'confirmed'");

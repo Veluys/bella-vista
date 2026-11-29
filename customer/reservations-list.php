@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/reservation-lifecycle.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -23,13 +24,25 @@ $customerId = (int)$_SESSION['user_id'];
 
 try {
     $conn = getDB();
-    $reservationStmt = $conn->prepare("SELECT r.reservation_id, r.table_id, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, t.table_code, tt.table_type_name, COALESCE(rp.paid_amount, 0) AS paid_amount FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id WHERE r.cust_id = ? ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
+    refreshReservationStatuses($conn);
+    $reservationStmt = $conn->prepare("SELECT r.reservation_id, r.table_id, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.status, t.table_code, tt.table_type_name, COALESCE(rp.paid_amount, 0) AS paid_amount, COALESCE(refunds.refund_count, 0) AS refund_count, COALESCE(refunds.refund_amount, 0) AS refund_amount FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id LEFT JOIN reservations_payment rp ON rp.reservation_id = r.reservation_id LEFT JOIN (SELECT reservation_id, COUNT(*) AS refund_count, SUM(refund_amount) AS refund_amount FROM reservations_refund GROUP BY reservation_id) refunds ON refunds.reservation_id = r.reservation_id WHERE r.cust_id = ? ORDER BY r.reservation_date DESC, r.start_time DESC, r.reservation_id DESC");
     $reservationStmt->bind_param('i', $customerId);
     $reservationStmt->execute();
     $reservationResult = $reservationStmt->get_result();
     $reservations = [];
+    $bookingTimezone = new DateTimeZone('Asia/Manila');
+    $now = new DateTimeImmutable('now', $bookingTimezone);
+    $tomorrow = $now->setTime(0, 0)->modify('+1 day')->format('Y-m-d');
     while ($row = $reservationResult->fetch_assoc()) {
         $id = (int)$row['reservation_id'];
+        $reservationStart = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', (string)$row['reservation_date'] . ' ' . (string)$row['start_time'], $bookingTimezone);
+        if (!$reservationStart) {
+            $reservationStart = new DateTimeImmutable('now', $bookingTimezone);
+        }
+        $canCancel = strtolower((string)$row['status']) === 'confirmed'
+            && ($reservationStart->getTimestamp() - $now->getTimestamp()) > 86400;
+        $canEdit = strtolower((string)$row['status']) === 'confirmed'
+            && (string)$row['reservation_date'] !== $tomorrow;
         $reservations[$id] = [
             'id' => $id,
             'reference' => sprintf('VR-%02d-%s-%d', (int)$row['table_id'], date('md', strtotime((string)$row['reservation_date'])), $id),
@@ -41,6 +54,10 @@ try {
             'table' => (string)$row['table_code'],
             'tableType' => (string)$row['table_type_name'],
             'paidAmount' => (float)$row['paid_amount'],
+            'refundCount' => (int)$row['refund_count'],
+            'refundAmount' => (float)$row['refund_amount'],
+            'canCancel' => $canCancel,
+            'canEdit' => $canEdit,
             'items' => [],
         ];
     }
@@ -62,7 +79,7 @@ try {
     }
 
     $conn->close();
-    respond(['success' => true, 'reservations' => array_values($reservations)]);
+    respond(['success' => true, 'csrfToken' => csrfToken(), 'reservations' => array_values($reservations)]);
 } catch (Throwable $exception) {
     if (isset($conn) && $conn instanceof mysqli) $conn->close();
     respond(['success' => false, 'error' => 'Your reservations could not be loaded. Please try again.'], 500);

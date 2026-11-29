@@ -34,7 +34,6 @@ $managerMiddlename = (string)($_SESSION['middlename'] ?? '');
     <a href="index.php?tab=reservations">Reservations</a>
     <a href="index.php?tab=menu">Menu</a>
     <a href="index.php?tab=staffs">Staffs</a>
-    <a href="index.php?tab=customers">Customers &amp; Inquiries</a>
     <a href="index.php?tab=reports">Reports</a>
   </nav>
 

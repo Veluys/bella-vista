@@ -14,7 +14,7 @@ requireRole('manager');
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/site-layout.css?v=4">
-  <link rel="stylesheet" href="manager.css?v=89">
+  <link rel="stylesheet" href="manager.css?v=90">
 </head>
 <body class="manager-page">
   <header class="manager-header">
@@ -28,7 +28,6 @@ requireRole('manager');
     <button id="reservations-tab" type="button" role="tab" aria-controls="reservations-view" aria-selected="false" data-manager-tab="reservations">Reservations</button>
     <button id="menu-tab" type="button" role="tab" aria-controls="menu-view" aria-selected="false" data-manager-tab="menu">Menu</button>
     <button id="staffs-tab" type="button" role="tab" aria-controls="staffs-view" aria-selected="false" data-manager-tab="staffs">Staffs</button>
-    <button id="customers-tab" type="button" role="tab" aria-controls="customers-view" aria-selected="false" data-manager-tab="customers">Customers &amp; Inquiries</button>
     <button id="reports-tab" type="button" role="tab" aria-controls="reports-view" aria-selected="false" data-manager-tab="reports">Reports</button>
   </nav>
 
@@ -154,47 +153,12 @@ requireRole('manager');
       </div>
       <div class="staff-table-wrap">
         <table class="staff-table manager-data-table bvd-data-table">
-          <thead><tr><th>Account ID</th><th>Full Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
+          <thead><tr><th>Full Name</th><th>Email</th><th>Role</th><th>Status</th><th>Actions</th></tr></thead>
           <tbody id="staff-rows"></tbody>
         </table>
       </div>
       <p class="staff-summary" id="staff-summary"></p>
     </section>
-
-    <div class="manager-view customers-view manager-section" id="customers-view" role="tabpanel" aria-labelledby="customers-tab" data-manager-view="customers" hidden>
-      <section class="customers-section" aria-labelledby="customers-title">
-        <div class="staff-page-heading"><div><h2 class="manager-page-title" id="customers-title">Customers</h2><p class="section-subtitle">Manage customer records, reservation history, and inquiries.</p></div></div>
-        <div class="directory-filters customer-filters">
-          <label class="sr-only" for="customer-search">Search customers</label>
-          <input id="customer-search" type="search" placeholder="Search customers by name, account ID, or email">
-          <button class="primary-button archive-open-button customer-archives-button" type="button" data-open-archives="customers">Archives</button>
-          <label class="sr-only" for="customer-status-filter">Customer status</label>
-          <select id="customer-status-filter"><option value="all">All statuses</option><option value="Active">Active</option><option value="Banned">Banned</option></select>
-        </div>
-        <div class="customer-table-wrap">
-          <table class="customer-table manager-data-table bvd-data-table">
-            <thead><tr><th>Account ID</th><th>Name</th><th>Email</th><th>Phone Number</th><th>Reservation Logs</th><th>Status</th><th>Actions</th></tr></thead>
-            <tbody id="customer-rows"></tbody>
-          </table>
-        </div>
-      </section>
-      <section class="inquiries-section" aria-labelledby="inquiries-title">
-        <h2 id="inquiries-title">Inquiries</h2>
-        <div class="directory-filters inquiry-filters">
-          <label class="sr-only" for="inquiry-search">Search inquiries</label>
-          <input id="inquiry-search" type="search" placeholder="Search inquiry ID, customer, or message">
-          <button class="primary-button archive-open-button inquiry-archives-button" type="button" id="inquiry-archives-button">Archives</button>
-          <label class="sr-only" for="inquiry-status-filter">Inquiry status</label>
-          <select id="inquiry-status-filter"><option value="all">All inquiries</option><option value="New">New</option><option value="Pending">Pending</option><option value="Replied">Replied</option></select>
-        </div>
-        <div class="inquiry-table-wrap">
-          <table class="inquiry-table manager-data-table bvd-data-table">
-            <thead><tr><th>Inquiry ID</th><th>Customer</th><th>Subject / Message</th><th>Date</th><th>Status</th><th>Action</th></tr></thead>
-            <tbody id="inquiry-rows"></tbody>
-          </table>
-        </div>
-      </section>
-    </div>
 
     <section class="manager-section manager-view reports-section" id="reports-view" role="tabpanel" aria-labelledby="reports-tab" data-manager-view="reports" hidden>
       <div class="reports-heading-row">
@@ -309,7 +273,7 @@ requireRole('manager');
         <div><dt>Reservation fee</dt><dd id="detail-reservation-fee">—</dd></div>
         <div><dt>Extra persons</dt><dd id="detail-reservation-extra">—</dd></div>
       </dl>
-      <footer class="table-reservation-detail-footer table-reservation-actions"><button class="secondary-button" type="button" id="close-table-reservation-detail-footer">Close</button><span class="table-reservation-action-spacer"></span><button class="secondary-button" type="button" id="edit-table-reservation">Edit</button><button class="outline-button" type="button" id="reject-table-reservation">Reject</button><button class="secondary-button" type="button" id="cancel-accepted-reservation">Cancel reservation</button><button class="secondary-button" type="button" id="archive-table-reservation">Archive</button><button class="primary-button" type="button" id="mark-reservation-complete">Mark as completed</button><button class="primary-button" type="button" id="approve-table-reservation">Approve reservation</button></footer>
+      <footer class="table-reservation-detail-footer table-reservation-actions"><button class="secondary-button" type="button" id="close-table-reservation-detail-footer">Close</button><span class="table-reservation-action-spacer"></span><button class="secondary-button" type="button" id="edit-table-reservation">Edit</button><button class="outline-button" type="button" id="reject-table-reservation">Reject</button><button class="secondary-button" type="button" id="cancel-accepted-reservation">Cancel reservation</button><button class="secondary-button" type="button" id="archive-table-reservation">Archive</button><button class="primary-button" type="button" id="approve-table-reservation">Approve reservation</button></footer>
     </div>
   </dialog>
   <dialog class="table-reservations-dialog" id="table-reservations-dialog" aria-labelledby="table-reservations-title">
@@ -526,6 +490,6 @@ requireRole('manager');
   <script>window.MANAGER_CURRENT_ACCOUNT_ID = <?= json_encode((int)($_SESSION['account_id'] ?? 0)) ?>;</script>
   <script src="manager-mock-data.js?v=1" charset="utf-8" defer></script>
   <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="manager.js?v=61" charset="utf-8" defer></script>
+  <script src="manager.js?v=63" charset="utf-8" defer></script>
 </body>
 </html>

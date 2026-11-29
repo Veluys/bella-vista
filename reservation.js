@@ -4,7 +4,7 @@
   const panel = $('#step-panel');
   const state = {
     step: 1, date: '', guests: 0, start: '', tableId: 0, table: null,
-    items: new Map(), name: '', surname: '', firstName: '', middleName: '', email: '', phone: '', notes: '', paymentOption: '', paymentMethod: '', policyAccepted: false, policyViewed: false,
+    items: new Map(), name: '', surname: '', firstName: '', middleName: '', email: '', phone: '', notes: '', paymentOption: '', policyAccepted: false, policyViewed: false,
     categoryId: 0, menuQuery: '', availabilityFilter: 'all', priceFilter: 'all', menuSort: 'menu',
   };
   let menuItems = [];
@@ -14,8 +14,9 @@
   const starts = ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
   let availabilityRequest = 0;
   let reservationCsrfToken = '';
-  const accountMode = sessionStorage.getItem('bellaAccountMode') === '1';
-  const editMode = accountMode && sessionStorage.getItem('bellaEditReservation') === '1';
+  let accountMode = sessionStorage.getItem('bellaAccountMode') === '1';
+  let accountCustomer = null;
+  let editMode = accountMode && sessionStorage.getItem('bellaEditReservation') === '1';
   let previousReservation = null;
   if (editMode) {
     try { previousReservation = JSON.parse(sessionStorage.getItem('bellaLastReservation') || 'null'); } catch (_) { previousReservation = null; }
@@ -28,28 +29,23 @@
       const previousNameParts = splitGuestName(state.name);
       state.surname=previousNameParts.surname;state.firstName=previousNameParts.firstName;state.middleName=previousNameParts.middleName;
       state.paymentOption=previousReservation.paymentOption||'';
-      state.paymentMethod=previousReservation.paymentMethod||'';
       if(state.date)shownMonth=new Date(`${state.date}T12:00:00`);
     }
   }
   const accountHome = 'customer/home.php';
-  if (accountMode) {
-    $('#reservation-home-link')?.setAttribute('href', `${accountHome}#home`);
-    $('#reservation-about-link')?.setAttribute('href', `${accountHome}#about`);
-    $('#reservation-menu-link')?.setAttribute('href', `${accountHome}#menu`);
-    $('#reservation-visit-link')?.setAttribute('href', `${accountHome}#visit`);
+  function syncAccountNavigation() {
+    const home = accountMode ? accountHome : 'index.html';
+    $('#reservation-home-link')?.setAttribute('href', `${home}#home`);
+    $('#reservation-about-link')?.setAttribute('href', `${home}#about`);
+    $('#reservation-menu-link')?.setAttribute('href', `${home}#menu`);
+    $('#reservation-visit-link')?.setAttribute('href', `${home}#visit`);
     const accountLink = $('#reservation-account-link');
     if (accountLink) {
-      accountLink.href = '#logout';
-      accountLink.textContent = 'Logout';
-      accountLink.addEventListener('click', event => {
-        event.preventDefault();
-        sessionStorage.removeItem('bellaAccountName');
-        sessionStorage.removeItem('bellaAccountMode');
-        window.location.assign('index.html');
-      });
+      accountLink.href = accountMode ? accountHome : 'signin.php';
+      accountLink.textContent = accountMode ? 'My account' : 'Sign in';
     }
   }
+  syncAccountNavigation();
 
   function minBookingDate() {
     const date = new Date(); date.setHours(0, 0, 0, 0); date.setDate(date.getDate() + 1); return date;
@@ -122,6 +118,22 @@
         throw new Error(result.error || 'Menu items could not be loaded.');
       }
       reservationCsrfToken = String(result.csrfToken || '');
+      accountCustomer = result.customer && typeof result.customer === 'object' ? result.customer : null;
+      accountMode = Boolean(accountCustomer);
+      if (accountCustomer) {
+        state.surname = String(accountCustomer.surname || '');
+        state.firstName = String(accountCustomer.firstName || '');
+        state.middleName = String(accountCustomer.middleName || '');
+        state.name = joinGuestName(state.surname, state.firstName, state.middleName);
+        state.email = String(accountCustomer.email || '');
+        state.phone = String(accountCustomer.phone || '');
+        sessionStorage.setItem('bellaAccountMode', '1');
+        sessionStorage.setItem('bellaAccountName', state.name);
+        sessionStorage.setItem('bellaAccountLastName', state.surname);
+      } else {
+        sessionStorage.removeItem('bellaAccountMode');
+      }
+      syncAccountNavigation();
       menuItems = result.items.map(item => ({
         id: Number(item.id),
         categoryId: Number(item.categoryId),
@@ -132,11 +144,72 @@
         price: Number(item.price) || 0,
         isAvailable: Boolean(item.isAvailable),
       }));
+      if (editMode) mergePreviousMenuItems();
+      if (state.step === 4 && !editMode) renderStep();
     } catch (_) {
       menuItemsLoadError = 'Menu items could not be loaded. Please try again.';
     }
     menuItemsLoaded = true;
     if (state.step === 3) renderMenuResults();
+  }
+  async function loadEditReservation() {
+    const reservationId = Number(sessionStorage.getItem('bellaEditReservationId'));
+    if (!reservationId) {
+      showMessage('Choose a reservation to edit from your account.');
+      return;
+    }
+    try {
+      const response = await fetch(`customer/reservation-edit-details.php?reservationId=${encodeURIComponent(reservationId)}`, {
+        credentials: 'same-origin',
+        cache: 'no-store',
+        headers: { Accept: 'application/json' }
+      });
+      const result = await response.json();
+      if (!response.ok || !result.success || !result.reservation) {
+        throw new Error(result.error || 'This reservation could not be loaded for editing.');
+      }
+      previousReservation = result.reservation;
+      if (menuItemsLoaded) mergePreviousMenuItems();
+      state.date = previousReservation.date || '';
+      state.guests = Number(previousReservation.guests) || 1;
+      state.start = previousReservation.start || '';
+      state.tableId = Number(previousReservation.tableId) || 0;
+      state.table = null;
+      state.items = new Map((previousReservation.items || []).filter(item => Number(item.id) > 0).map(item => [Number(item.id), Number(item.quantity) || 0]));
+      state.name = previousReservation.name || '';
+      state.surname = previousReservation.surname || '';
+      state.firstName = previousReservation.firstName || '';
+      state.middleName = previousReservation.middleName || '';
+      state.email = previousReservation.email || '';
+      state.phone = previousReservation.phone || '';
+      state.notes = previousReservation.notes || '';
+      state.paymentOption = 'full';
+      if (state.date) shownMonth = new Date(`${state.date}T12:00:00`);
+      showMessage('', false);
+      renderStep();
+    } catch (error) {
+      showMessage(error.message || 'This reservation could not be loaded for editing.');
+    }
+  }
+  function mergePreviousMenuItems() {
+    for (const savedItem of previousReservation?.items || []) {
+      const id = Number(savedItem.id);
+      const existing = menuItems.find(row => row.id === id);
+      if (existing) {
+        if (Number.isFinite(Number(savedItem.price))) existing.price = Number(savedItem.price);
+        continue;
+      }
+      menuItems.push({
+        id,
+        categoryId: Number(savedItem.categoryId) || 0,
+        category: String(savedItem.category || 'Previous preorder'),
+        name: String(savedItem.name || 'Previously selected dish'),
+        description: String(savedItem.description || 'This dish is no longer available for new orders.'),
+        prepMinutes: Number(savedItem.prepMinutes) || 0,
+        price: Number(savedItem.price) || 0,
+        isAvailable: false,
+      });
+    }
   }
   function subtotal() { return pickedItems().reduce((total,row) => total + row.item.price * row.quantity, 0); }
   function paymentBaseAmount() {
@@ -148,6 +221,10 @@
     const total = paymentBaseAmount();
     return Math.round(total * (option === 'downpayment' ? 0.3 : 1) * 100) / 100;
   }
+  function paymentDue() {
+    const previouslyPaid = editMode ? Number(previousReservation?.paidAmount) || 0 : 0;
+    return Math.max(0, Math.round((paymentAmount('full') - previouslyPaid) * 100) / 100);
+  }
   function updateSummary() {
     $('#summary-date').textContent = prettyDate(state.date);
     $('#summary-time').textContent = state.start ? `${timeLabel(state.start)} – ${timeLabel(endTime(state.start))}` : '—';
@@ -158,10 +235,7 @@
     $('#summary-preorder-total').textContent = lines.length ? money(subtotal()) : '—';
     $('#summary-fee').textContent = state.table ? money(state.table.fee) : '—';
     const paymentOptionLabel = state.paymentOption === 'downpayment' ? '30% Down Payment' : state.paymentOption === 'full' ? 'Full Payment' : '';
-    const paymentMethodLabel = ({gcash:'GCash / Maya',card:'Credit / Debit Card',bank:'Bank Transfer'})[state.paymentMethod] || '';
-    $('#summary-payment').textContent = paymentOptionLabel
-      ? `${paymentOptionLabel}${paymentMethodLabel ? ` · ${paymentMethodLabel}` : ''}`
-      : 'Choose payment option';
+    $('#summary-payment').textContent = paymentOptionLabel || 'Choose payment option';
     const standard = state.table && state.table.type.toLowerCase() === 'standard';
     if (state.step === 5 && standard) {
       $('#summary-note').textContent = `Standard tables have a ₱1,000 minimum food bill. Current preorder difference: ${money(Math.max(0,1000-subtotal()))}.`;
@@ -173,7 +247,7 @@
     $('#policy-check').checked = state.policyAccepted;
     $('#policy-check').disabled = !state.policyViewed;
     const ready = state.step === 5 && state.date && state.start && state.tableId && state.name.trim() && state.email.trim() && state.phone.trim() && state.policyAccepted;
-    $('#reserve-button').disabled = !ready || !state.paymentOption || !state.paymentMethod;
+    $('#reserve-button').disabled = !ready || !state.paymentOption;
   }
   function endTime(start) {
     const [hour] = start.split(':').map(Number); return `${String((hour+2)%24).padStart(2,'0')}:00`;
@@ -243,22 +317,23 @@
   function renderTableResults(types, message = '') {
     const el = $('#table-results'); if (!el) return;
     if (message) { el.innerHTML = `<p class="reservation-table-prompt">${safe(message)}</p>`; return; }
-    const availableTables = types.flatMap(type => type.tables.map(table => ({ type, table })));
-    if (!availableTables.length) { el.innerHTML = '<p class="reservation-table-prompt">No tables are available for this time. Try another start time.</p>'; return; }
-    el.innerHTML = `<div class="reservation-table-grid">${availableTables.map(({type,table})=>{
-      const kind = normalizedTableType(type.name);
-      const selected = Number(table.id) === Number(state.tableId);
-      return `<button type="button" class="reservation-table-card ${kind==='VIP'?'vip-table-card':''} ${selected?'selected':''}" data-select-table="${Number(table.id)}" data-table-type-id="${Number(type.id)}" aria-pressed="${selected}"><span>${safe(reservationTableName(type.name,table.code))}</span><small>${tableCapacityLabel(type.name)}</small></button>`;
+    const availableTypes = types.filter(type => Array.isArray(type.tables) && type.tables.length);
+    if (!availableTypes.length) { el.innerHTML = '<p class="reservation-table-prompt">No tables are available for this time. Try another start time.</p>'; return; }
+    el.innerHTML = `<div class="table-type-grid">${availableTypes.map(type=>{
+      const selected = type.tables.find(table => Number(table.id) === Number(state.tableId));
+      const selectedCard = Boolean(selected);
+      const description = type.description || tableCapacityLabel(type.name);
+      return `<article class="table-type-card ${selectedCard?'selected':''}"><div class="table-type-heading"><h3>${safe(type.name)}</h3><b>${Number(type.fee)>0?money(type.fee):'No fee'}</b></div><p>${safe(description)} · ${safe(tableCapacityLabel(type.name))}</p><label class="table-code-label" for="table-code-${Number(type.id)}">Available table</label><select class="table-code-select" id="table-code-${Number(type.id)}" data-table-type-id="${Number(type.id)}"><option value="">Choose a table</option>${type.tables.map(table=>`<option value="${Number(table.id)}" ${Number(table.id)===Number(selected?.id)?'selected':''}>${safe(reservationTableName(type.name,table.code))}</option>`).join('')}</select></article>`;
     }).join('')}</div>`;
-    el.querySelectorAll('[data-select-table]').forEach(button=>button.addEventListener('click',()=>{
-      const type=types.find(item=>item.id===Number(button.dataset.tableTypeId));
-      const selected=type?.tables.find(table=>Number(table.id)===Number(button.dataset.selectTable));
+    el.querySelectorAll('[data-table-type-id]').forEach(select=>select.addEventListener('change',()=>{
+      const type=availableTypes.find(item=>Number(item.id)===Number(select.dataset.tableTypeId));
+      const selected=type?.tables.find(table=>Number(table.id)===Number(select.value));
       if (!type || !selected) { state.table=null;state.tableId=0; }
       else {
         state.table={id:selected.id,code:selected.code,type:normalizedTableType(type.name),typeId:type.id,capacity:type.capacity,fee:type.fee,description:type.description};
         state.tableId=selected.id;
       }
-      renderTableResults(types);updateSummary();
+      renderTableResults(availableTypes);updateSummary();
     }));
   }
   async function loadAvailability() {
@@ -271,6 +346,7 @@
     }
     renderTableResults([], 'Checking table availability...');
     const query=new URLSearchParams({date:state.date,start:state.start,guests:String(state.guests||1)});
+    if(editMode){const reservationId=Number(previousReservation?.id||sessionStorage.getItem('bellaEditReservationId'));if(reservationId)query.set('reservationId',String(reservationId));}
     try {
       const response=await fetch(`customer/reservation-availability.php?${query.toString()}`,{headers:{Accept:'application/json'}});
       const result=await response.json();
@@ -340,7 +416,7 @@
         const qty=state.items.get(item.id)||0;
         const isAvailable=item.isAvailable!==false;
         const qtyControls=qty>0
-          ? `<div class="qty-control"><button type="button" data-change="-1" data-item="${item.id}" aria-label="Remove one ${safe(item.name)}">−</button><span>${qty}</span><button type="button" data-change="1" data-item="${item.id}" aria-label="Add one ${safe(item.name)}">+</button></div>`
+          ? `<div class="qty-control"><button type="button" data-change="-1" data-item="${item.id}" aria-label="Remove one ${safe(item.name)}">−</button><span>${qty}</span><button type="button" data-change="1" data-item="${item.id}" aria-label="Add one ${safe(item.name)}" ${isAvailable?'':'disabled'}>+</button></div>`
           : `<button class="menu-add-button" type="button" data-change="1" data-item="${item.id}" ${isAvailable?'':'disabled'}>${isAvailable?'Add +':'Unavailable'}</button>`;
         const description=safe(item.description);
         const hasLongDescription=String(item.description||'').length>110;
@@ -350,7 +426,7 @@
     list.innerHTML=groups||'<p class="menu-empty">No dishes match those filters.</p>';
     list.querySelectorAll('[data-change]').forEach(button=>button.addEventListener('click',()=>{
       const id=Number(button.dataset.item),item=menuItems.find(row=>Number(row.id)===id);
-      if(!item||item.isAvailable===false)return;
+      if(!item||(item.isAvailable===false&&Number(button.dataset.change)>0))return;
       const qty=Math.max(0,Math.min(99,(state.items.get(id)||0)+Number(button.dataset.change)));
       if(qty)state.items.set(id,qty);else state.items.delete(id);
       renderMenuResults();updateSummary();
@@ -365,30 +441,22 @@
   }
   function renderDetails() {
     const name={surname:state.surname,firstName:state.firstName,middleName:state.middleName};
-    return `${stepHeader('Reservation Information','You can reserve as a guest. No account is needed. We use these details for your reservation record.')}
-      <div class="field-grid reservation-details-fields"><label class="field reservation-surname-field">Surname<input id="guest-surname" maxlength="255" autocomplete="family-name" value="${safe(name.surname)}" placeholder="Surname" required></label><label class="field reservation-first-name-field">First Name<input id="guest-first-name" maxlength="255" autocomplete="given-name" value="${safe(name.firstName)}" placeholder="First Name" required></label><label class="field reservation-middle-name-field">Middle Name<input id="guest-middle-name" maxlength="255" autocomplete="additional-name" value="${safe(name.middleName)}" placeholder="Middle Name (optional)"></label><label class="field reservation-email-field">Email<input id="guest-email" type="email" maxlength="255" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}" data-validation-message="Enter an email with @ and a domain ending, such as name@example.com." autocomplete="email" value="${safe(state.email)}" placeholder="Email" title="Enter a valid email address, such as name@example.com." required></label><label class="field reservation-phone-field">Phone number<input id="guest-phone" type="tel" minlength="10" maxlength="11" pattern="[0-9]{10,11}" data-validation-message="Enter 10 or 11 digits, using numbers only." inputmode="numeric" autocomplete="tel" value="${safe(state.phone)}" placeholder="09XXXXXXXXX" title="Enter 10 or 11 digits, using numbers only." required></label><label class="field reservation-notes-field">Note<textarea id="guest-notes" maxlength="1000" placeholder="Notes (Allergens, Service, or Birthdays)">${safe(state.notes)}</textarea></label></div>${stepActions('Back','Continue')}`;
+    const readonly = accountMode ? ' readonly aria-readonly="true"' : '';
+    const intro = accountMode ? 'Your account details are filled in from your profile.' : 'You can reserve as a guest. No account is needed. We use these details for your reservation record.';
+    return `${stepHeader('Reservation Information',intro)}
+      <div class="field-grid reservation-details-fields"><label class="field reservation-surname-field">Surname<input id="guest-surname" maxlength="255" autocomplete="family-name" value="${safe(name.surname)}" placeholder="Surname" required${readonly}></label><label class="field reservation-first-name-field">First Name<input id="guest-first-name" maxlength="255" autocomplete="given-name" value="${safe(name.firstName)}" placeholder="First Name" required${readonly}></label><label class="field reservation-middle-name-field">Middle Name<input id="guest-middle-name" maxlength="255" autocomplete="additional-name" value="${safe(name.middleName)}" placeholder="Middle Name (optional)"${readonly}></label><label class="field reservation-email-field">Email<input id="guest-email" type="email" maxlength="255" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}" data-validation-message="Enter an email with @ and a domain ending, such as name@example.com." autocomplete="email" value="${safe(state.email)}" placeholder="Email" title="Enter a valid email address, such as name@example.com." required${readonly}></label><label class="field reservation-phone-field">Phone number<input id="guest-phone" type="tel" minlength="10" maxlength="11" pattern="[0-9]{10,11}" data-validation-message="Enter 10 or 11 digits, using numbers only." inputmode="numeric" autocomplete="tel" value="${safe(state.phone)}" placeholder="09XXXXXXXXX" title="Enter 10 or 11 digits, using numbers only." required${readonly}></label><label class="field reservation-notes-field">Note<textarea id="guest-notes" maxlength="1000" placeholder="Notes (Allergens, Service, or Birthdays)">${safe(state.notes)}</textarea></label></div>${stepActions('Back','Continue')}`;
   }
   function renderPayment() {
     const isStandard=state.table?.type.toLowerCase()==='standard';
     const fee=state.table?.fee||0;
     const minDifference=isStandard?Math.max(0,1000-subtotal()):0;
-    const paymentTotal=paymentBaseAmount();
-    const methods=[
-      ['gcash','GCash or Maya'],
-      ['card','Credit and Debit Cards'],
-      ['bank','Bank Transfer'],
-    ];
-    return `${stepHeader('Reservation Fee','Choose a payment option, then select how you want to pay.')}
-      <div class="payment-section-label">Payment Option</div>
-      <div class="payment-grid payment-option-grid">
-        <label class="payment-choice"><input type="radio" name="payment-option" value="downpayment" ${state.paymentOption==='downpayment'?'checked':''}><span><strong>30% Down Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount('downpayment'))}</b></label>
-        <label class="payment-choice"><input type="radio" name="payment-option" value="full" ${state.paymentOption==='full'?'checked':''}><span><strong>Full Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount('full'))}</b></label>
-      </div>
-      <div class="payment-method-section" ${state.paymentOption?'':'hidden'}>
-        <div class="payment-section-label">Select Payment Method</div>
-        <div class="payment-grid payment-method-grid">${methods.map(([value,label])=>`<label class="payment-choice"><input type="radio" name="payment-method" value="${value}" ${state.paymentMethod===value?'checked':''}><span><strong>${label}</strong></span></label>`).join('')}</div>
-      </div>
-      <div class="payment-calculation"><div><span>Reservation fee</span><b>${money(fee)}</b></div><div><span>Pre-order total</span><b>${money(subtotal())}</b></div>${isStandard?`<div><span>Standard minimum bill difference</span><b>${money(minDifference)}</b></div>`:''}<div class="payment-total-row"><span>Total amount for payment choice</span><b>${money(paymentTotal)}</b></div></div>
+    const paymentTotal=editMode?paymentDue():paymentAmount();
+    const previouslyPaid=editMode?Number(previousReservation?.paidAmount)||0:0;
+    const refundEstimate=editMode?Math.max(0,Math.round((previouslyPaid-paymentAmount('full'))*100)/100):0;
+    const orderLines=pickedItems();
+    return `${stepHeader('Reservation Fee',editMode?'Review the updated bill and any payment difference.':'Choose downpayment or full payment.')}
+      ${editMode?`<div class="payment-section-label">Updated Reservation Bill</div><p class="payment-edit-note">Your previous payment is applied to the updated bill.</p>`:`<div class="payment-section-label">Payment Option</div><div class="payment-grid payment-option-grid"><label class="payment-choice"><input type="radio" name="payment-option" value="downpayment" ${state.paymentOption==='downpayment'?'checked':''}><span><strong>30% Down Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount('downpayment'))}</b></label><label class="payment-choice"><input type="radio" name="payment-option" value="full" ${state.paymentOption==='full'?'checked':''}><span><strong>Full Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount('full'))}</b></label></div>`}
+      <div class="payment-calculation"><div><span>Reservation fee</span><b>${money(fee)}</b></div>${orderLines.length?orderLines.map(({item,quantity})=>`<div class="payment-item-line"><span>${safe(item.name)} × ${quantity}</span><b>${money(item.price*quantity)}</b></div>`).join(''):'<div><span>Pre-order</span><b>None</b></div>'}<div><span>Pre-order total</span><b>${money(subtotal())}</b></div>${isStandard?`<div><span>Standard minimum bill difference</span><b>${money(minDifference)}</b></div>`:''}${editMode?`<div><span>Previously paid</span><b>${money(previouslyPaid)}</b></div>`:''}<div class="payment-total-row"><span>${editMode?'Payment due now':state.paymentOption==='downpayment'?'30% downpayment amount':'Full payment amount'}</span><b>${money(paymentTotal)}</b></div>${refundEstimate>0?`<div class="payment-refund-row"><span>Refund if updated</span><b>${money(refundEstimate)}</b></div>`:''}</div>
       <div class="action-row"><button type="button" class="step-action" data-back>Back</button><span></span></div>`;
   }
   function renderConfirmation(reservation) {
@@ -405,21 +473,20 @@
       ? `Thank you for reserving, ${safe(accountLastName)}.`
       : 'Thank you for reserving.';
     const paymentOptionLabel=reservation.paymentOption==='downpayment'?'30% Down Payment':'Full Payment';
-    const paymentMethodLabel=({gcash:'GCash / Maya',card:'Credit / Debit Card',bank:'Bank Transfer'})[reservation.paymentMethod]||'—';
     const itemsForSave=reservation.items.length
       ? reservation.items.map(item=>`${item.name} ${item.quantity}x`).join(', ')
       : 'No pre-order';
     panel.innerHTML=`<div class="confirmation-page">
       <section class="confirmation-banner"><span>${editMode?'RESERVATION UPDATED.':'TABLE CONFIRMED.'}</span><h2>${editMode?'Your reservation has been updated.':thankYou}</h2><p>Keep this reference for proof of reservation.</p></section>
       <section class="confirmation-receipt" aria-label="Reservation details">
-        <div class="confirmation-receipt-head"><div><span>Reservation Reference Code:</span><strong>${safe(reference)}</strong></div><div class="confirmation-paid"><span>Paid Today:</span><strong>${money(reservation.paymentAmount)}</strong></div></div>
+        <div class="confirmation-receipt-head"><div><span>Reservation Reference Code:</span><strong>${safe(reference)}</strong></div><div class="confirmation-paid"><span>${editMode?'Payment Due Now:':'Paid Today:'}</span><strong>${money(reservation.paymentAmount)}</strong></div></div>
         <div class="confirmation-details">
           <div><span>Date</span><strong>${safe(prettyDate(reservation.date))}</strong></div>
           <div><span>Time</span><strong>${safe(timeLabel(reservation.start))} – ${safe(timeLabel(reservation.end))}</strong></div>
           <div><span>Table</span><strong>${safe(reservation.tableLabel || `${reservation.tableType} ${reservation.table}`)}</strong></div>
           <div><span>Guests</span><strong>${reservation.guests} ${reservation.guests===1?'person':'persons'}</strong></div>
           <div><span>Payment Option</span><strong>${safe(paymentOptionLabel)}</strong></div>
-          <div><span>Payment Method</span><strong>${safe(paymentMethodLabel)}</strong></div>
+          ${Number(reservation.refundAmount)>0?`<div><span>Refund Recorded</span><strong>${money(reservation.refundAmount)}</strong></div>`:''}
           <div class="confirmation-preorder"><span>Pre-Order</span><strong>${preorder}</strong></div>
         </div>
         <p class="confirmation-cancel-note">Cancel at least 24 hours ahead.</p>
@@ -490,7 +557,6 @@
       drawReceiptField(context,'Table',receipt.tableLabel||`${receipt.tableType} ${receipt.table}`,48,252);
       drawReceiptField(context,'Guests',`${receipt.guests} ${receipt.guests===1?'person':'persons'}`,510,252);
       drawReceiptField(context,'Payment option',receipt.paymentOption==='downpayment'?'30% Down Payment':'Full Payment',48,306);
-      drawReceiptField(context,'Payment method',({gcash:'GCash / Maya',card:'Credit / Debit Card',bank:'Bank Transfer'})[receipt.paymentMethod]||'—',510,306);
       context.fillStyle='#806f5d';context.font='11px Arial';context.fillText('Pre-Order',48,360);
       context.fillStyle='#33221d';context.font='500 12px Arial';
       preorderLines.forEach((line,index)=>context.fillText(line,48,382+index*20));
@@ -524,15 +590,21 @@
     context.fillStyle='#33221d';context.font='500 12px Arial';context.fillText(String(value||''),x,y+21);
   }
   function resetReservation() {
+    editMode=false;previousReservation=null;
     state.step=1;state.date='';state.guests=0;state.start='';state.tableId=0;state.table=null;
-    state.items.clear();state.name='';state.email='';state.phone='';state.notes='';state.paymentOption='';state.paymentMethod='';state.policyAccepted=false;state.policyViewed=false;
-      state.surname='';state.firstName='';state.middleName='';
+    state.items.clear();state.name='';state.email='';state.phone='';state.notes='';state.paymentOption='';state.policyAccepted=false;state.policyViewed=false;
+    state.surname='';state.firstName='';state.middleName='';
+    if (accountCustomer) {
+      state.surname=String(accountCustomer.surname || '');state.firstName=String(accountCustomer.firstName || '');state.middleName=String(accountCustomer.middleName || '');
+      state.name=joinGuestName(state.surname,state.firstName,state.middleName);state.email=String(accountCustomer.email || '');state.phone=String(accountCustomer.phone || '');
+    }
     shownMonth=startOfMonth(minBookingDate());
     $('.reservation-grid').classList.remove('is-confirmation');
     $('.summary-panel').hidden=false;
     $('#footer-step').textContent='Step 1 of 5';
     $('#reserve-button').disabled=true;$('#reserve-button').textContent='Reserve';
     sessionStorage.removeItem('bellaEditReservation');
+    sessionStorage.removeItem('bellaEditReservationId');
     updateProgress(1);
     renderStep();
     window.scrollTo({top:0,behavior:'smooth'});
@@ -593,15 +665,11 @@
       state.paymentOption=event.target.value;
       renderStep();
     }));
-    panel.querySelectorAll('input[name="payment-method"]').forEach(radio=>radio.addEventListener('change',event=>{
-      state.paymentMethod=event.target.value;
-      updateSummary();
-    }));
     panel.querySelector('[data-back]')?.addEventListener('click',()=>setStep(Math.max(1,state.step-1)));
     panel.querySelector('[data-next]')?.addEventListener('click',()=>{
       if(state.step===1){if(!state.date)return error('Choose a date from the calendar.');const guestsInput=$('#guest-number');if(!guestsInput.reportValidity())return;state.guests=Number(guestsInput.value);}
       if(state.step===2){const startInput=$('#start-time');if(!startInput.reportValidity())return;if(!state.start)return error('Choose a start time.');if(!state.tableId)return error('Choose an available table to continue.');}
-      if(state.step===4){const fields=[$('#guest-surname'),$('#guest-first-name'),$('#guest-email'),$('#guest-phone')];for(const field of fields){if(!field.reportValidity())return;}state.surname=$('#guest-surname').value.trim();state.firstName=$('#guest-first-name').value.trim();state.middleName=$('#guest-middle-name').value.trim();state.name=joinGuestName(state.surname,state.firstName,state.middleName);state.email=$('#guest-email').value.trim();state.phone=$('#guest-phone').value.trim();state.notes=$('#guest-notes').value.trim();}
+      if(state.step===4){if(!accountMode){const fields=[$('#guest-surname'),$('#guest-first-name'),$('#guest-email'),$('#guest-phone')];for(const field of fields){if(!field.reportValidity())return;}state.surname=$('#guest-surname').value.trim();state.firstName=$('#guest-first-name').value.trim();state.middleName=$('#guest-middle-name').value.trim();state.name=joinGuestName(state.surname,state.firstName,state.middleName);state.email=$('#guest-email').value.trim();state.phone=$('#guest-phone').value.trim();}state.notes=$('#guest-notes').value.trim();}
       setStep(Math.min(5,state.step+1));
     });
   }
@@ -615,7 +683,7 @@
     const reservation={
       date:state.date,start:state.start,end:endTime(state.start),guests:state.guests,name:state.name,
       phone:state.phone,notes:state.notes,tableId:state.table.id,table:state.table.code,tableType:state.table.type,tableLabel,fee:state.table.fee,
-      paymentOption:state.paymentOption,paymentMethod:state.paymentMethod,paymentAmount:paymentAmount(),
+      paymentOption:state.paymentOption,paymentAmount:paymentAmount(),
       items:pickedItems().map(row=>({id:row.item.id,name:row.item.name,quantity:row.quantity})),
     };
     const payload={
@@ -632,15 +700,15 @@
       phone:reservation.phone,
       notes:reservation.notes,
       payment:reservation.paymentOption === 'downpayment' ? 'down' : 'full',
-      paymentMethod:reservation.paymentMethod,
       paymentAmount:reservation.paymentAmount,
       items:reservation.items.map(({id,quantity})=>({id,quantity})),
     };
+    if(editMode)payload.reservationId=Number(previousReservation?.id||sessionStorage.getItem('bellaEditReservationId'));
     reserveButton.disabled=true;
     reserveButton.textContent='Submitting...';
     showMessage('');
     try {
-      const response=await fetch('customer/save-reservation.php',{
+      const response=await fetch(editMode?'customer/update-reservation.php':'customer/save-reservation.php',{
         method:'POST',
         headers:{Accept:'application/json','Content-Type':'application/json','X-CSRF-Token':reservationCsrfToken},
         credentials:'same-origin',
@@ -656,7 +724,7 @@
       if(!reference)throw new Error('The reservation was submitted, but the server did not return its reference code. Please contact the restaurant before submitting again.');
       const savedItems=Array.isArray(saved.items)?saved.items.map(item=>({
         id:Number(item.id??item.menu_item_id)||0,
-        name:String(item.name??item.item_name??''),
+        name:String(item.name??item.item_name??menuItems.find(menuItem=>menuItem.id===Number(item.id??item.menu_item_id))?.name??''),
         quantity:Number(item.quantity)||1,
       })):reservation.items;
       renderConfirmation({
@@ -670,10 +738,12 @@
         table:String(saved.table??saved.tableCode??saved.table_code??reservation.table),
         tableType:String(saved.tableType??saved.table_type_name??reservation.tableType),
         tableLabel:String(saved.tableLabel??saved.table_label??reservation.tableLabel),
-        paymentAmount:Number(saved.paymentAmount??saved.paidAmount??saved.paid_amount)||reservation.paymentAmount,
+        paymentAmount:saved.paymentAmount==null?(Number(saved.paidAmount??saved.paid_amount)||reservation.paymentAmount):Number(saved.paymentAmount),
+        refundAmount:Number(saved.refundAmount??saved.refund_amount)||0,
         items:savedItems,
       });
       sessionStorage.removeItem('bellaLastReservation');
+      if(editMode){sessionStorage.removeItem('bellaEditReservation');sessionStorage.removeItem('bellaEditReservationId');}
     } catch(error) {
       showMessage(error.message||'Your reservation could not be saved. Please try again.');
       reserveButton.disabled=false;
@@ -692,4 +762,5 @@
 
   renderStep();
   void loadMenuItems();
+  if(editMode)void loadEditReservation();
 })();
