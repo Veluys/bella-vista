@@ -801,7 +801,8 @@ try {
             $previousRefundsCents += (int)round((float)$refundRow['refund_amount'] * 100);
         }
         $previouslyPaidCents = max(0, $previousPaymentsCents - $previousRefundsCents);
-        $currentBillCents = (int)round((float)$table['reservation_fee'] * 100);
+        $feeCents = (int)round((float)$table['reservation_fee'] * 100);
+        $currentBillCents = $feeCents;
         $refundDifferenceCents = max(0, $previouslyPaidCents - $currentBillCents);
         $additionalPaymentCents = max(0, $currentBillCents - $previouslyPaidCents);
         $paymentDateTime = (new DateTimeImmutable('now', $bookingTimezone))->format('Y-m-d H:i:s');

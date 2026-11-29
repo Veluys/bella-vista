@@ -213,9 +213,7 @@
   }
   function subtotal() { return pickedItems().reduce((total,row) => total + row.item.price * row.quantity, 0); }
   function paymentBaseAmount() {
-    const fee = Number(state.table?.fee || 0);
-    const foodAmount = state.table?.type.toLowerCase() === 'standard' ? Math.max(1000, subtotal()) : subtotal();
-    return Math.max(fee, foodAmount);
+    return Number(state.table?.fee || 0);
   }
   function paymentAmount(option = state.paymentOption) {
     const total = paymentBaseAmount();
@@ -447,16 +445,14 @@
       <div class="field-grid reservation-details-fields"><label class="field reservation-surname-field">Surname<input id="guest-surname" maxlength="255" autocomplete="family-name" value="${safe(name.surname)}" placeholder="Surname" required${readonly}></label><label class="field reservation-first-name-field">First Name<input id="guest-first-name" maxlength="255" autocomplete="given-name" value="${safe(name.firstName)}" placeholder="First Name" required${readonly}></label><label class="field reservation-middle-name-field">Middle Name<input id="guest-middle-name" maxlength="255" autocomplete="additional-name" value="${safe(name.middleName)}" placeholder="Middle Name (optional)"${readonly}></label><label class="field reservation-email-field">Email<input id="guest-email" type="email" maxlength="255" pattern="[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}" data-validation-message="Enter an email with @ and a domain ending, such as name@example.com." autocomplete="email" value="${safe(state.email)}" placeholder="Email" title="Enter a valid email address, such as name@example.com." required${readonly}></label><label class="field reservation-phone-field">Phone number<input id="guest-phone" type="tel" minlength="10" maxlength="11" pattern="[0-9]{10,11}" data-validation-message="Enter 10 or 11 digits, using numbers only." inputmode="numeric" autocomplete="tel" value="${safe(state.phone)}" placeholder="09XXXXXXXXX" title="Enter 10 or 11 digits, using numbers only." required${readonly}></label><label class="field reservation-notes-field">Note<textarea id="guest-notes" maxlength="1000" placeholder="Notes (Allergens, Service, or Birthdays)">${safe(state.notes)}</textarea></label></div>${stepActions('Back','Continue')}`;
   }
   function renderPayment() {
-    const isStandard=state.table?.type.toLowerCase()==='standard';
     const fee=state.table?.fee||0;
-    const minDifference=isStandard?Math.max(0,1000-subtotal()):0;
     const paymentTotal=editMode?paymentDue():paymentAmount();
     const previouslyPaid=editMode?Number(previousReservation?.paidAmount)||0:0;
     const refundEstimate=editMode?Math.max(0,Math.round((previouslyPaid-paymentAmount('full'))*100)/100):0;
     const orderLines=pickedItems();
     return `${stepHeader('Reservation Fee',editMode?'Review the updated bill and any payment difference.':'Choose downpayment or full payment.')}
       ${editMode?`<div class="payment-section-label">Updated Reservation Bill</div><p class="payment-edit-note">Your previous payment is applied to the updated bill.</p>`:`<div class="payment-section-label">Payment Option</div><div class="payment-grid payment-option-grid"><label class="payment-choice"><input type="radio" name="payment-option" value="downpayment" ${state.paymentOption==='downpayment'?'checked':''}><span><strong>30% Down Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount('downpayment'))}</b></label><label class="payment-choice"><input type="radio" name="payment-option" value="full" ${state.paymentOption==='full'?'checked':''}><span><strong>Full Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount('full'))}</b></label></div>`}
-      <div class="payment-calculation"><div><span>Reservation fee</span><b>${money(fee)}</b></div>${orderLines.length?orderLines.map(({item,quantity})=>`<div class="payment-item-line"><span>${safe(item.name)} × ${quantity}</span><b>${money(item.price*quantity)}</b></div>`).join(''):'<div><span>Pre-order</span><b>None</b></div>'}<div><span>Pre-order total</span><b>${money(subtotal())}</b></div>${isStandard?`<div><span>Standard minimum bill difference</span><b>${money(minDifference)}</b></div>`:''}${editMode?`<div><span>Previously paid</span><b>${money(previouslyPaid)}</b></div>`:''}<div class="payment-total-row"><span>${editMode?'Payment due now':state.paymentOption==='downpayment'?'30% downpayment amount':'Full payment amount'}</span><b>${money(paymentTotal)}</b></div>${refundEstimate>0?`<div class="payment-refund-row"><span>Refund if updated</span><b>${money(refundEstimate)}</b></div>`:''}</div>
+      <div class="payment-calculation"><div><span>Reservation fee</span><b>${money(fee)}</b></div>${orderLines.length?orderLines.map(({item,quantity})=>`<div class="payment-item-line"><span>${safe(item.name)} × ${quantity}</span><b>${money(item.price*quantity)}</b></div>`).join(''):'<div><span>Pre-order</span><b>None</b></div>'}<div><span>Pre-order total (billed separately)</span><b>${money(subtotal())}</b></div>${editMode?`<div><span>Previously paid</span><b>${money(previouslyPaid)}</b></div>`:''}<div class="payment-total-row"><span>${editMode?'Payment due now':state.paymentOption==='downpayment'?'30% downpayment amount':'Full payment amount'}</span><b>${money(paymentTotal)}</b></div>${refundEstimate>0?`<div class="payment-refund-row"><span>Refund if updated</span><b>${money(refundEstimate)}</b></div>`:''}</div>
       <div class="action-row"><button type="button" class="step-action" data-back>Back</button><span></span></div>`;
   }
   function renderConfirmation(reservation) {

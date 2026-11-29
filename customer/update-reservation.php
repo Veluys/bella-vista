@@ -155,8 +155,7 @@ try {
     }
 
     $feeCents = (int)round((float)$table['reservation_fee'] * 100);
-    $foodBillCents = strtolower((string)$table['table_type_name']) === 'standard' ? max(100000, $preorderCents) : $preorderCents;
-    $currentBillCents = max($feeCents, $foodBillCents);
+    $currentBillCents = $feeCents;
     $targetPaidCents = $currentBillCents;
 
     $paymentStmt = $conn->prepare('SELECT payment_id, paid_amount FROM reservations_payment WHERE reservation_id = ? FOR UPDATE');
