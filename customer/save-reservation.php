@@ -1,5 +1,5 @@
 <?php
-require_once __DIR__ . '/../includes/config.php';
+require_once __DIR__ . '/../includes/auth.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -13,6 +13,9 @@ function respond(array $payload, int $status = 200): never
 
 if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     respond(['success' => false, 'error' => 'Use POST to save a reservation.'], 405);
+}
+if (!verifyCsrfToken((string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
+    respond(['success' => false, 'error' => 'This request has expired. Reload the reservation page and try again.'], 403);
 }
 
 $input = json_decode((string)file_get_contents('php://input'), true);
@@ -28,6 +31,7 @@ $tableId = filter_var($input['tableId'] ?? null, FILTER_VALIDATE_INT);
 $guests = filter_var($input['guests'] ?? null, FILTER_VALIDATE_INT);
 $paymentOption = (string)($input['payment'] ?? '');
 $items = $input['items'] ?? [];
+$isAccountBooking = ($_SESSION['role'] ?? '') === 'customer' && (int)($_SESSION['user_id'] ?? 0) > 0;
 $validStarts = ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
 $bookingTimezone = new DateTimeZone('Asia/Manila');
 $parsedDate = DateTimeImmutable::createFromFormat('!Y-m-d', $date, $bookingTimezone);
@@ -36,8 +40,8 @@ $today = new DateTimeImmutable('today', $bookingTimezone);
 $tomorrow = $today->modify('+1 day');
 $lastBookableDate = $today->modify('+1 month');
 
-if ($name === '' || strlen($name) > 255 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255
-    || strlen($phone) < 7 || strlen($phone) > 11 || strlen($notes) > 65535
+if ((!$isAccountBooking && ($name === '' || strlen($name) > 255 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255
+    || strlen($phone) < 7 || strlen($phone) > 11)) || strlen($notes) > 65535
     || !$parsedDate || ($dateErrors && ($dateErrors['warning_count'] || $dateErrors['error_count']))
     || $parsedDate->format('Y-m-d') !== $date || $parsedDate < $tomorrow || $parsedDate > $lastBookableDate
     || $parsedDate->format('N') === '1'
@@ -73,33 +77,32 @@ try {
         respond(['success' => false, 'error' => 'That table was just reserved for this time. Please choose another table or time.'], 409);
     }
 
-    if (($_SESSION['role'] ?? '') === 'customer' && (int)($_SESSION['user_id'] ?? 0) > 0) {
-        $customerId = (int)$_SESSION['user_id'];
-        $customerStmt = $conn->prepare('SELECT cust_id FROM customers WHERE cust_id = ? LIMIT 1');
-        $customerStmt->bind_param('i', $customerId);
-        $customerStmt->execute();
-        if (!$customerStmt->get_result()->fetch_assoc()) {
-            throw new RuntimeException('Customer account could not be found.');
-        }
-        $updateCustomer = $conn->prepare('UPDATE customers SET fullname = ?, email = ?, phone_num = ? WHERE cust_id = ?');
-        $updateCustomer->bind_param('sssi', $name, $email, $phone, $customerId);
-        $updateCustomer->execute();
-    } else {
-        $customerStmt = $conn->prepare('SELECT cust_id FROM customers WHERE email = ? ORDER BY cust_id LIMIT 1');
-        $customerStmt->bind_param('s', $email);
+    if ($isAccountBooking) {
+        $signedInCustomerId = (int)$_SESSION['user_id'];
+        $customerStmt = $conn->prepare('SELECT cust_id, email, fullname, phone_num FROM customers WHERE cust_id = ? LIMIT 1');
+        $customerStmt->bind_param('i', $signedInCustomerId);
         $customerStmt->execute();
         $customer = $customerStmt->get_result()->fetch_assoc();
-        if ($customer) {
-            $customerId = (int)$customer['cust_id'];
-            $updateCustomer = $conn->prepare('UPDATE customers SET fullname = ?, phone_num = ? WHERE cust_id = ?');
-            $updateCustomer->bind_param('ssi', $name, $phone, $customerId);
-            $updateCustomer->execute();
-        } else {
-            $insertCustomer = $conn->prepare('INSERT INTO customers (fullname, email, phone_num) VALUES (?, ?, ?)');
-            $insertCustomer->bind_param('sss', $name, $email, $phone);
-            $insertCustomer->execute();
-            $customerId = (int)$conn->insert_id;
+        if (!$customer) {
+            throw new RuntimeException('Customer account could not be found.');
         }
+        $customerId = (int)$customer['cust_id'];
+        $name = (string)$customer['fullname'];
+        $email = (string)$customer['email'];
+        $phone = (string)$customer['phone_num'];
+    } else {
+        $name = trim($name);
+        $email = trim($email);
+        $phone = preg_replace('/\D+/', '', $phone);
+        if ($name === '' || strlen($name) > 255 || !filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 255
+            || strlen($phone) < 7 || strlen($phone) > 11) {
+            throw new RuntimeException('Enter valid contact details for your reservation.');
+        }
+        // Do not attach anonymous reservations to an existing customer by email alone.
+        $insertCustomer = $conn->prepare('INSERT INTO customers (fullname, email, phone_num) VALUES (?, ?, ?)');
+        $insertCustomer->bind_param('sss', $name, $email, $phone);
+        $insertCustomer->execute();
+        $customerId = (int)$conn->insert_id;
     }
 
     $reservationStmt = $conn->prepare("INSERT INTO reservations (cust_id, table_id, reservation_date, start_time, end_time, notes, set_guests_num, status, created_datetime) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', NOW())");
@@ -163,6 +166,9 @@ try {
         'reference' => sprintf('VR-%02d-%s-%d', $tableId, $parsedDate->format('md'), $reservationId),
         'tableCode' => (string)$table['table_code'],
         'tableType' => (string)$table['table_type_name'],
+        'name' => $name,
+        'email' => $email,
+        'phone' => $phone,
         'fee' => (float)$table['reservation_fee'],
         'chargedFee' => $chargedCents / 100,
         'preorderTotal' => $totalCents / 100,

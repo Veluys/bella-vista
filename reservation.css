@@ -109,6 +109,7 @@
  .date-guest-layout{grid-template-columns:minmax(0,1fr) 210px}
  .menu-list{max-height:560px}
 }
+.field input[readonly]{background:#f1ece4;color:#6f6459;cursor:not-allowed}
 @media(max-width:680px){
  .res-header{height:76px;padding:0 16px}
  .res-brand{gap:7px}

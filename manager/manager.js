@@ -1,4 +1,5 @@
 (() => {
+  let managerCsrfToken = '';
   const orderSteps = ['Pending', 'Preparing', 'Ready', 'Served'];
   let orders = [
     { id: 'ORD-104', status: 'Pending', table: 'S1', customer: 'Melissa Mungcayo', time: '10:15 AM', items: [['Crispy Pata', 1, 280], ['Iced Tea', 2, 90], ['Garlic Rice', 2, 45], ['Caesar Salad', 1, 210], ['Mango Graham Float', 1, 150], ['Sinigang na Hipon', 1, 340]], total: 1250 },
@@ -79,7 +80,9 @@
   async function recordsRequest(payload) {
     const response = await fetch('records.php', {
       method: payload ? 'POST' : 'GET',
-      headers: payload ? { 'Content-Type': 'application/json', Accept: 'application/json' } : { Accept: 'application/json' },
+      headers: payload
+        ? { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': managerCsrfToken }
+        : { Accept: 'application/json' },
       body: payload ? JSON.stringify(payload) : undefined,
     });
     const result = await response.json();
@@ -102,6 +105,7 @@
   async function loadManagerRecords() {
     try {
       const result = await recordsRequest();
+      managerCsrfToken = String(result.csrfToken || '');
       tables = result.tables;
       tableTypes = result.tableTypes;
       menuItems = result.menuItems;

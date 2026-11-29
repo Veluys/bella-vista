@@ -11,9 +11,12 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $username = trim((string)($_POST['username'] ?? ''));
     $password = (string)($_POST['password'] ?? '');
     $confirmPassword = (string)($_POST['confirmPassword'] ?? '');
+    $csrf = (string)($_POST['csrf_token'] ?? '');
     $fullName = trim(implode(' ', array_filter([$firstName, $middleName, $surname], fn($part) => $part !== '')));
 
-    if ($surname === '' || $firstName === '' || $fullName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)
+    if (!verifyCsrfToken($csrf)) {
+        $error = 'This form has expired. Please reload the page and try again.';
+    } elseif ($surname === '' || $firstName === '' || $fullName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)
         || !preg_match('/^[0-9]{10,11}$/', $phone) || !preg_match('/^[A-Za-z0-9._-]{3,255}$/', $username)
         || strlen($password) < 8 || strlen($password) > 72 || $password !== $confirmPassword) {
         $error = 'Please check the form fields and make sure the passwords match.';
@@ -38,7 +41,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $account->execute();
             $conn->commit();
             $conn->close();
-            redirect('signin.php?registered=1');
+            $_SESSION['flash_message'] = 'Your account was created. Please sign in.';
+            redirect('signin.php');
         } catch (DomainException $exception) {
             $conn->close();
             $error = 'That email is already in use. Please use a different email.';
@@ -94,6 +98,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <section class="auth-panel signup-panel" aria-labelledby="signup-heading">
       <h2 id="signup-heading">Sign up</h2>
       <form class="auth-form" id="signup-form" method="post">
+        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
         <div class="signup-field">
           <label for="surname">Surname</label>
           <input id="surname" name="surname" type="text" autocomplete="family-name" required>

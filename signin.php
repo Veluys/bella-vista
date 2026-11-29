@@ -1,11 +1,15 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 
-$error = isset($_GET['registered']) ? 'Your account was created. Please sign in.' : '';
+$error = (string)($_SESSION['flash_message'] ?? '');
+unset($_SESSION['flash_message']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $identifier = trim((string)($_POST['email'] ?? ''));
     $password = (string)($_POST['password'] ?? '');
-    if ($identifier !== '' && $password !== '') {
+    $csrf = (string)($_POST['csrf_token'] ?? '');
+    if (!verifyCsrfToken($csrf)) {
+        $error = 'This form has expired. Please reload the page and try again.';
+    } elseif ($identifier !== '' && $password !== '') {
         $conn = getDB();
         $stmt = $conn->prepare("SELECT ca.acc_id AS account_id, ca.cust_id AS subject_id, ca.password_hash, c.fullname, 'customer' AS role FROM customer_accounts ca JOIN customers c ON c.cust_id = ca.cust_id WHERE (ca.username = ? OR c.email = ?) AND ca.is_archived = 0 LIMIT 1");
         $stmt->bind_param('ss', $identifier, $identifier);
@@ -19,13 +23,26 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $account = $stmt->get_result()->fetch_assoc();
         }
 
-        $conn->close();
         $validPassword = false;
+        $legacyHash = false;
         if ($account) {
             $storedHash = (string)$account['password_hash'];
-            $validPassword = password_verify($password, $storedHash)
-                || (preg_match('/^[a-f0-9]{64}$/i', $storedHash) && hash_equals(strtolower($storedHash), hash('sha256', $password)));
+            $legacyHash = (bool)preg_match('/^[a-f0-9]{64}$/i', $storedHash)
+                && hash_equals(strtolower($storedHash), hash('sha256', $password));
+            $validPassword = password_verify($password, $storedHash) || $legacyHash;
+            if ($validPassword && $legacyHash) {
+                $passwordHash = password_hash($password, PASSWORD_DEFAULT);
+                if ($account['role'] === 'customer') {
+                    $upgrade = $conn->prepare('UPDATE customer_accounts SET password_hash = ? WHERE acc_id = ? AND is_archived = 0');
+                } else {
+                    $upgrade = $conn->prepare('UPDATE internal_users SET password_hash = ? WHERE user_id = ? AND is_archived = 0');
+                }
+                $upgradeId = (int)$account['account_id'];
+                $upgrade->bind_param('si', $passwordHash, $upgradeId);
+                $upgrade->execute();
+            }
         }
+        $conn->close();
 
         if ($validPassword && in_array($account['role'], ['customer', 'staff', 'manager'], true)) {
             session_regenerate_id(true);
@@ -33,6 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $_SESSION['user_id'] = (int)$account['subject_id'];
             $_SESSION['account_id'] = (int)$account['account_id'];
             $_SESSION['fullname'] = $account['fullname'];
+            $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
             $destination = ['customer' => 'customer/home.php', 'staff' => 'staff/index.php', 'manager' => 'manager/index.php'];
             redirect($destination[$account['role']]);
         }
@@ -81,6 +99,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     <section class="auth-panel" aria-labelledby="signin-heading">
       <h2 id="signin-heading">Sign in</h2>
       <form class="auth-form" id="signin-form" method="post">
+        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
         <label for="email">Email or username</label>
         <input id="email" name="email" type="text" placeholder="Enter your email or username" autocomplete="username" required>
 
@@ -103,10 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <span>don't have an account?</span>
         <a class="signup-button" href="signup.php">Sign Up</a>
       </div>
-      <div class="signup-prompt">
-        <span>Forgot your password?</span>
-        <a class="signup-button" href="customer/reset-password.php">Reset password</a>
-      </div>
+      <div class="signup-prompt"><span>To change your password, sign in first.</span></div>
     </section>
   </main>
   <script src="js/signin.js?v=3" charset="utf-8" defer></script>

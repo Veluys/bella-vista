@@ -8,7 +8,7 @@ a { color:inherit; text-decoration:none; }
 .manager-brand img { width:46px; height:46px; object-fit:contain; }
 .manager-brand span { font-family:"Great Vibes",cursive; font-size:28px; color:#e7d6b0; }
 .manager-role { margin-left:auto; color:#d4b86f; font-size:13px; }
-.manager-logout { display:inline-flex; min-width:106px; min-height:32px; align-items:center; justify-content:center; padding:8px 22px; border-radius:30px; background:#fbf6ed; color:#30231d; text-align:center; font-size:12px; font-weight:500; }
+.manager-logout { display:inline-flex; min-width:106px; min-height:32px; align-items:center; justify-content:center; padding:8px 22px; border:0; border-radius:30px; background:#fbf6ed; color:#30231d; text-align:center; font:500 12px var(--sans); cursor:pointer; }
 .manager-nav { position:sticky; z-index:5; top:14px; isolation:isolate; display:flex; gap:5px; justify-content:space-between; max-width:1280px; margin:14px auto 0; padding:6px; border:1px solid #61442e; border-radius:11px; background:rgba(32,21,17,.96); backdrop-filter:blur(10px); }
 .manager-nav::before { content:""; position:absolute; z-index:0; top:-20px; left:50%; width:100vw; height:20px; transform:translateX(-50%); background:#17100e; pointer-events:none; }
 .manager-nav > * { position:relative; z-index:1; }

@@ -20,7 +20,7 @@ requireRole('manager');
   <header class="manager-header">
     <a class="manager-brand" href="#tables-home"><img src="../assets/images/bella-vista-logo.png" alt=""><span>Bella Vista Dining</span></a>
     <span class="manager-role">Manager</span>
-    <a class="manager-logout" href="../logout.php">Logout</a>
+    <form class="logout-form" method="post" action="../logout.php"><input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>"><button class="manager-logout" type="submit">Logout</button></form>
   </header>
   <nav class="manager-nav" role="tablist" aria-label="Manager sections">
     <button class="active" id="table-tab" type="button" role="tab" aria-controls="table-view" aria-selected="true" data-manager-tab="table">Table</button>

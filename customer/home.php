@@ -19,7 +19,7 @@ $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0
   <link rel="stylesheet" href="customer.css?v=6">
   <link rel="stylesheet" href="../css/site-layout.css?v=4">
 </head>
-<body class="customer-site">
+<body class="customer-site" data-account-name="<?= h((string)($_SESSION['fullname'] ?? '')) ?>">
   <main class="site-page">
     <section class="landing home-hero customer-hero" id="home">
       <div class="shade" aria-hidden="true"></div>
@@ -33,7 +33,7 @@ $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0
             <a href="#visit">Visit</a>
             <a href="reservations.html">Reservation</a>
           </div>
-          <a class="sign-in customer-logout" href="../logout.php">Log out</a>
+          <form class="logout-form" method="post" action="../logout.php"><input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>"><button class="sign-in customer-logout" type="submit">Log out</button></form>
         </nav>
       </header>
       <section class="hero-copy customer-hero-copy" aria-label="Welcome to Bella Vista Dining">
@@ -124,6 +124,6 @@ $firstName = explode(' ', trim((string)($_SESSION['fullname'] ?? 'Customer')))[0
   <script src="../js/home.js?v=9" charset="utf-8" defer></script>
   <script src="../js/menu-data.js?v=1" charset="utf-8" defer></script>
   <script src="../js/menu-overlay.js?v=4" charset="utf-8" defer></script>
-  <script src="customer-auth.js?v=1" charset="utf-8" defer></script>
+  <script src="customer-auth.js?v=2" charset="utf-8" defer></script>
 </body>
 </html>

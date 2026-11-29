@@ -13,7 +13,10 @@
   let shownMonth = startOfMonth(minBookingDate());
   const starts = ['10:00', '12:00', '14:00', '16:00', '18:00', '20:00'];
   let availabilityRequest = 0;
-  const accountMode = sessionStorage.getItem('bellaAccountMode') === '1';
+  let reservationCsrfToken = '';
+  let accountBooking = false;
+  let accountContact = null;
+  let accountMode = sessionStorage.getItem('bellaAccountMode') === '1';
   const editMode = accountMode && sessionStorage.getItem('bellaEditReservation') === '1';
   let previousReservation = null;
   if (editMode) {
@@ -29,23 +32,26 @@
     }
   }
   const accountHome = 'customer/home.php';
-  if (accountMode) {
-    $('#reservation-home-link')?.setAttribute('href', `${accountHome}#home`);
-    $('#reservation-about-link')?.setAttribute('href', `${accountHome}#about`);
-    $('#reservation-menu-link')?.setAttribute('href', `${accountHome}#menu`);
-    $('#reservation-visit-link')?.setAttribute('href', `${accountHome}#visit`);
-    const accountLink = $('#reservation-account-link');
-    if (accountLink) {
-      accountLink.href = '#logout';
-      accountLink.textContent = 'Logout';
-      accountLink.addEventListener('click', event => {
-        event.preventDefault();
-        sessionStorage.removeItem('bellaAccountName');
-        sessionStorage.removeItem('bellaAccountMode');
-        window.location.assign('index.html');
-      });
-    }
+  function syncAccountNavigation() {
+    const destinations = accountMode
+      ? [`${accountHome}#home`, `${accountHome}#about`, `${accountHome}#menu`, `${accountHome}#visit`]
+      : ['index.html', 'index.html#about', 'index.html#menu', 'index.html#visit'];
+    ['reservation-home-link','reservation-about-link','reservation-menu-link','reservation-visit-link'].forEach((id,index)=>$('#'+id)?.setAttribute('href',destinations[index]));
+    const accountLink=$('#reservation-account-link');
+    if(accountLink){accountLink.href=accountMode?'#logout':'signin.php';accountLink.textContent=accountMode?'Logout':'Sign in';}
   }
+  syncAccountNavigation();
+  $('#reservation-account-link')?.addEventListener('click',async event=>{
+    if(!accountMode)return;
+    event.preventDefault();
+    const accountLink=$('#reservation-account-link');
+    try{
+      const response=await fetch('logout.php',{method:'POST',credentials:'same-origin'});
+      if(!response.ok)throw new Error('Sign out failed. Please try again.');
+    }catch(error){showMessage(error.message||'Sign out failed. Please try again.');return;}
+    ['bellaAccountName','bellaAccountLastName','bellaAccountMode','bellaEditReservation','bellaLastReservation'].forEach(key=>sessionStorage.removeItem(key));
+    window.location.assign('index.html');
+  });
 
   function minBookingDate() {
     const date = new Date(); date.setHours(0, 0, 0, 0); date.setDate(date.getDate() + 1); return date;
@@ -201,15 +207,31 @@
   async function loadAvailability() {
     const requestId=++availabilityRequest;
     const preferredTableId=state.tableId;
+    accountBooking=false;
     state.table=null;updateSummary();
     if (!state.date || !state.start) { state.tableId=0;return renderTableResults([], 'Choose a start time to check table availability.'); }
     renderTableResults([], 'Checking table availability...');
-    const query=new URLSearchParams({date:state.date,start:state.start,guests:String(state.guests||1)});
     try {
-      const response=await fetch(`customer/reservation-availability.php?${query.toString()}`,{headers:{Accept:'application/json'}});
+      const response=await fetch('customer/reservation-availability.php',{
+        method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json'},
+        body:JSON.stringify({date:state.date,start:state.start,guests:state.guests||1}),
+      });
       const result=await response.json();
       if(requestId!==availabilityRequest)return;
       if(!response.ok||!result.success)throw new Error(result.error||'Availability could not be loaded.');
+      reservationCsrfToken=String(result.csrfToken||'');
+      accountBooking=Boolean(result.accountBooking);
+      accountContact=accountBooking&&result.accountContact?result.accountContact:null;
+      accountMode=accountBooking;
+      if(accountBooking&&accountContact){
+        state.name=accountContact.name;state.email=accountContact.email;state.phone=accountContact.phone;
+        sessionStorage.setItem('bellaAccountMode','1');
+        sessionStorage.setItem('bellaAccountName',accountContact.name);
+        sessionStorage.setItem('bellaAccountLastName',accountContact.name.trim().split(/\s+/).filter(Boolean).at(-1)||'');
+      }else if(!accountBooking){
+        ['bellaAccountMode','bellaAccountName','bellaAccountLastName'].forEach(key=>sessionStorage.removeItem(key));
+      }
+      syncAccountNavigation();
       const types=Array.isArray(result.types)?result.types:[];
       const matchingType=types.find(type=>type.tables.some(table=>table.id===preferredTableId));
       const matchingTable=matchingType?.tables.find(table=>table.id===preferredTableId);
@@ -288,9 +310,13 @@
     }));
   }
   function renderDetails() {
-    return `${stepHeader('Reservation information','You can reserve as a guest. No account is needed. We use these details for your reservation record.')}
-      <div class="field-grid"><label class="field full">Full name<input id="guest-name" maxlength="255" autocomplete="name" value="${safe(state.name)}" required></label><label class="field">Email<input id="guest-email" type="email" maxlength="255" autocomplete="email" value="${safe(state.email)}" required></label><label class="field">Phone number<input id="guest-phone" type="tel" maxlength="16" autocomplete="tel" value="${safe(state.phone)}" placeholder="09XXXXXXXXX" required></label><label class="field full">Notes (optional)<textarea id="guest-notes" maxlength="1000" placeholder="Anything the restaurant should know?">${safe(state.notes)}</textarea></label></div>
-      <div class="soft-note">Guest bookings can be changed by contacting customer support. Cancellation at least 24 hours ahead may qualify for a refund.</div>${stepActions('Back','Continue')}`;
+    const contactFields=accountBooking
+      ? `<div class="field-grid"><label class="field">Full name<input id="guest-name" maxlength="255" autocomplete="name" value="${safe(accountContact?.name||'')}" readonly required></label><label class="field">Email<input id="guest-email" type="email" maxlength="255" autocomplete="email" value="${safe(accountContact?.email||'')}" readonly required></label><label class="field">Phone number<input id="guest-phone" type="tel" maxlength="16" autocomplete="tel" value="${safe(accountContact?.phone||'')}" readonly required></label></div>`
+      : `<div class="field-grid"><label class="field">Full name<input id="guest-name" maxlength="255" autocomplete="name" value="${safe(state.name)}" required></label><label class="field">Email<input id="guest-email" type="email" maxlength="255" autocomplete="email" value="${safe(state.email)}" required></label><label class="field">Phone number<input id="guest-phone" type="tel" maxlength="16" autocomplete="tel" value="${safe(state.phone)}" placeholder="09XXXXXXXXX" required></label></div>`;
+    const guestNote=accountBooking?'':'<div class="soft-note">Guest bookings can be changed by contacting customer support. Cancellation at least 24 hours ahead may qualify for a refund.</div>';
+    return `${stepHeader('Reservation information',accountBooking?'Your saved account contact details will be used for this reservation.':'No account is required. Reserve as a guest with your name, email, and phone number—even if your email is not linked to an account.')}
+      ${contactFields}<label class="field full">Notes (optional)<textarea id="guest-notes" maxlength="1000" placeholder="Anything the restaurant should know?">${safe(state.notes)}</textarea></label>
+      ${guestNote}${stepActions('Back','Continue')}`;
   }
   function renderPayment() {
     const isStandard=state.table?.type.toLowerCase()==='standard';
@@ -503,7 +529,7 @@
     panel.querySelector('[data-next]')?.addEventListener('click',()=>{
       if(state.step===1){if(!state.date)return error('Choose a date from the calendar.');if(state.guests<1||state.guests>20)return error('Choose between 1 and 20 guests.');}
       if(state.step===2){if(!state.start)return error('Choose a start time.');if(!state.tableId)return error('Choose an available table to continue.');}
-      if(state.step===4){state.name=$('#guest-name').value.trim();state.email=$('#guest-email').value.trim();state.phone=$('#guest-phone').value.trim();state.notes=$('#guest-notes').value.trim();if(!state.name||!state.email||!state.phone)return error('Fill in your name, email, and phone number.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email))return error('Enter a valid email address.');if(state.phone.replace(/\D/g,'').length<7)return error('Enter a valid phone number.');}
+      if(state.step===4){state.notes=$('#guest-notes').value.trim();if(!accountBooking){state.name=$('#guest-name').value.trim();state.email=$('#guest-email').value.trim();state.phone=$('#guest-phone').value.trim();if(!state.name||!state.email||!state.phone)return error('Fill in your full name, email, and phone number.');if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(state.email))return error('Enter a valid email address.');if(!/^\+?[0-9\s().-]{7,16}$/.test(state.phone)||state.phone.replace(/\D/g,'').length<7||state.phone.replace(/\D/g,'').length>11)return error('Enter a valid phone number.');}}
       setStep(Math.min(5,state.step+1));
     });
   }
@@ -519,15 +545,15 @@
     };
     try {
       const response=await fetch('customer/save-reservation.php',{
-        method:'POST',headers:{'Content-Type':'application/json',Accept:'application/json'},body:JSON.stringify(payload),
+        method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json',Accept:'application/json','X-CSRF-Token':reservationCsrfToken},body:JSON.stringify(payload),
       });
       const result=await response.json();
       if(!response.ok||!result.success)throw new Error(result.error||'The reservation could not be saved. Please try again.');
       const tableDigits=String(result.tableCode).match(/\d+/)?.[0]||String(state.table.id);
       const reservation={
         reservationId:result.reservationId,orderId:result.orderId,reference:result.reference,
-        date:state.date,start:state.start,end:endTime(state.start),guests:state.guests,name:state.name,
-        email:state.email,phone:state.phone,notes:state.notes,tableId:state.table.id,table:result.tableCode,
+        date:state.date,start:state.start,end:endTime(state.start),guests:state.guests,name:result.name||state.name,
+        email:result.email||state.email,phone:result.phone||state.phone,notes:state.notes,tableId:state.table.id,table:result.tableCode,
         tableType:result.tableType,tableLabel:result.tableType.toLowerCase()==='vip'?`VIP Function Room ${tableDigits}`:`${result.tableType} Table ${result.tableCode}`,
         fee:result.fee,chargedFee:result.chargedFee,payment:state.payment,preorderTotal:result.preorderTotal,
         items:pickedItems().map(row=>({id:row.item.id,name:row.item.name,quantity:row.quantity})),

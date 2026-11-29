@@ -21,7 +21,7 @@ requireRole('staff');
   <header class="manager-header staff-header">
     <a class="manager-brand" href="#staff-tables-view"><img src="../assets/images/bella-vista-logo.png" alt=""><span>Bella Vista Dining</span></a>
     <span class="manager-role">Staff</span>
-    <a class="manager-logout" href="../logout.php">Logout</a>
+    <form class="logout-form" method="post" action="../logout.php"><input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>"><button class="manager-logout" type="submit">Logout</button></form>
   </header>
 
   <nav class="manager-nav staff-nav" role="tablist" aria-label="Staff sections">

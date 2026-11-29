@@ -140,7 +140,7 @@ try {
     if ($_SERVER['REQUEST_METHOD'] === 'GET') {
         $data = listRecords($conn);
         $conn->close();
-        respond(['success' => true] + $data);
+        respond(['success' => true, 'csrfToken' => csrfToken()] + $data);
     }
 
     if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
@@ -151,6 +151,10 @@ try {
     if (!is_array($input)) {
         $conn->close();
         respond(['success' => false, 'error' => 'Invalid request.'], 400);
+    }
+    if (!verifyCsrfToken((string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
+        $conn->close();
+        respond(['success' => false, 'error' => 'This request has expired. Reload the manager page and try again.'], 403);
     }
 
     $action = (string)($input['action'] ?? '');
