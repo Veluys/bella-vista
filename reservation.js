@@ -139,6 +139,7 @@
         categoryId: Number(item.categoryId),
         category: String(item.category || 'Menu'),
         name: String(item.name || ''),
+        itemImage: String(item.itemImage || ''),
         description: String(item.description || ''),
         prepMinutes: Number(item.prepMinutes) || 0,
         price: Number(item.price) || 0,
@@ -418,7 +419,8 @@
           : `<button class="menu-add-button" type="button" data-change="1" data-item="${item.id}" ${isAvailable?'':'disabled'}>${isAvailable?'Add +':'Unavailable'}</button>`;
         const description=safe(item.description);
         const hasLongDescription=String(item.description||'').length>110;
-        return `<article class="menu-card"><img class="menu-card-image" src="assets/menu-items/dish-${Number(item.id)}.png?v=hd-20261124" alt="${safe(item.name)}" loading="lazy"><div class="menu-card-content"><strong>${safe(item.name)}</strong><p class="menu-description">${description}</p>${hasLongDescription?'<button type="button" class="menu-see-more" aria-expanded="false">See more</button>':''}<span class="menu-prep-time">Prep time · ${Number(item.prepMinutes)||0} min</span><div class="menu-card-foot"><span class="menu-price">${money(item.price)}</span><span class="menu-availability ${isAvailable?'is-available':'is-unavailable'}">${isAvailable?'Available':'Unavailable'}</span>${qtyControls}</div></div></article>`;
+        const photo = item.itemImage ? `<img class="menu-card-image" src="assets/menu-items/${encodeURIComponent(item.itemImage)}" alt="${safe(item.name)}" loading="lazy">` : '';
+        return `<article class="menu-card">${photo}<div class="menu-card-content"><strong>${safe(item.name)}</strong><p class="menu-description">${description}</p>${hasLongDescription?'<button type="button" class="menu-see-more" aria-expanded="false">See more</button>':''}<span class="menu-prep-time">Prep time · ${Number(item.prepMinutes)||0} min</span><div class="menu-card-foot"><span class="menu-price">${money(item.price)}</span><span class="menu-availability ${isAvailable?'is-available':'is-unavailable'}">${isAvailable?'Available':'Unavailable'}</span>${qtyControls}</div></div></article>`;
       }).join('')}</div></section>`;
     }).join('');
     list.innerHTML=groups||'<p class="menu-empty">No dishes match those filters.</p>';

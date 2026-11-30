@@ -159,8 +159,7 @@ if (empty($_SESSION['inquiry_csrf'])) {
     </footer>
   </main>
   <script src="../js/home.js?v=10" charset="utf-8" defer></script>
-  <script src="../js/menu-data.js?v=1" charset="utf-8" defer></script>
-  <script src="../js/menu-overlay.js?v=4" charset="utf-8" defer></script>
+  <script src="../js/menu-overlay.js?v=5" charset="utf-8" defer></script>
   <script src="customer-auth.js?v=1" charset="utf-8" defer></script>
   <script src="inquiry.js?v=1" charset="utf-8" defer></script>
 </body>

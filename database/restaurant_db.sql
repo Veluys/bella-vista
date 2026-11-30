@@ -14,6 +14,7 @@ CREATE TABLE `menu_items` (
   `menu_item_id` int AUTO_INCREMENT,
   `menu_type_id` int NOT NULL,
   `item_name` varchar(255) NOT NULL,
+  `item_image` varchar(255) DEFAULT NULL,
   `est_prep_in_min` INT NOT NULL CHECK (est_prep_in_min > 0),
   `description` varchar(255),
   `price` DECIMAL(10,2) NOT NULL CHECK (price >= 0),

@@ -13,7 +13,7 @@ function respond(array $payload, int $status = 200): never
 
 try {
     $conn = getDB();
-    $stmt = $conn->prepare("SELECT mi.menu_item_id, mi.menu_type_id, mt.menu_type_name, mi.item_name, mi.description, mi.est_prep_in_min, mi.price, mi.is_available FROM menu_items mi JOIN menu_types mt ON mt.menu_type_id = mi.menu_type_id WHERE mi.is_archived = 0 ORDER BY mi.menu_type_id, mi.menu_item_id");
+    $stmt = $conn->prepare("SELECT mi.menu_item_id, mi.menu_type_id, mt.menu_type_name, mi.item_name, mi.item_image, mi.description, mi.est_prep_in_min, mi.price, mi.is_available FROM menu_items mi JOIN menu_types mt ON mt.menu_type_id = mi.menu_type_id WHERE mi.is_archived = 0 ORDER BY mi.menu_type_id, mi.menu_item_id");
     $stmt->execute();
     $result = $stmt->get_result();
     $items = [];
@@ -24,6 +24,7 @@ try {
             'categoryId' => (int)$row['menu_type_id'],
             'category' => (string)$row['menu_type_name'],
             'name' => (string)$row['item_name'],
+            'itemImage' => (string)($row['item_image'] ?? ''),
             'description' => (string)($row['description'] ?? ''),
             'prepMinutes' => (int)$row['est_prep_in_min'],
             'price' => (float)$row['price'],

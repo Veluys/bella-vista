@@ -21,13 +21,40 @@
   const count = dialog.querySelector('#menu-dialog-count');
   const list = dialog.querySelector('#menu-dialog-items');
   const closeButton = dialog.querySelector('.menu-dialog-close');
+  const overlayScriptUrl = new URL(document.currentScript?.src || 'js/menu-overlay.js', window.location.href);
+  const menuEndpoint = new URL('../customer/reservation-menu.php', overlayScriptUrl);
+  let menuLoadPromise = null;
   const formatPrice = value => `\u20B1${Number(value || 0).toLocaleString('en-PH', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   })}`;
 
-  function getMenu() {
-    return Array.isArray(window.BELLA_MENU_ITEMS) ? window.BELLA_MENU_ITEMS : [];
+  async function getMenu() {
+    if (!menuLoadPromise) {
+      menuLoadPromise = fetch(menuEndpoint, { headers: { Accept: 'application/json' } })
+        .then(async response => {
+          const result = await response.json();
+          if (!response.ok || !result.success || !Array.isArray(result.items)) {
+            throw new Error(result.error || 'Menu items could not be loaded.');
+          }
+          return result.items.map(item => ({
+            id: Number(item.id),
+            categoryId: Number(item.categoryId),
+            category: String(item.category || 'Menu'),
+            name: String(item.name || ''),
+            description: String(item.description || ''),
+            price: Number(item.price) || 0,
+            prepMinutes: Number(item.prepMinutes) || 0,
+            isAvailable: Boolean(item.isAvailable),
+            itemImage: String(item.itemImage || ''),
+          }));
+        })
+        .catch(error => {
+          menuLoadPromise = null;
+          throw error;
+        });
+    }
+    return menuLoadPromise;
   }
 
   function showMessage(message, retry = false) {
@@ -36,6 +63,14 @@
     notice.className = 'menu-dialog-message';
     notice.textContent = message;
     list.append(notice);
+    if (retry) {
+      const button = document.createElement('button');
+      button.className = 'menu-dialog-retry';
+      button.type = 'button';
+      button.textContent = 'Try again';
+      button.addEventListener('click', () => openCategory(dialog.dataset.category));
+      list.append(button);
+    }
   }
 
   function renderItems(items) {
@@ -82,9 +117,13 @@
     list.scrollTop = 0;
     showMessage('Loading the menu...');
     if (!dialog.open) dialog.showModal();
-    const items = getMenu();
-    renderItems(items.filter(item => Number(item.categoryId) === category.id));
-    list.scrollTop = 0;
+    try {
+      const items = await getMenu();
+      renderItems(items.filter(item => Number(item.categoryId) === category.id));
+      list.scrollTop = 0;
+    } catch (_) {
+      showMessage('Menu items could not be loaded. Please try again.', true);
+    }
   }
 
   document.addEventListener('click', event => {

@@ -121,7 +121,7 @@ function listRecords(mysqli $conn): array
         if ($type) $typesById[$typeId]['tables'][] = $table;
     }
 
-    $menuStmt = $conn->prepare("SELECT mi.menu_item_id, mi.menu_type_id, mt.menu_type_name, mi.item_name, mi.description, mi.est_prep_in_min, mi.price, mi.is_available FROM menu_items mi JOIN menu_types mt ON mt.menu_type_id = mi.menu_type_id WHERE mi.`{$menuArchive}` = 0 ORDER BY mi.menu_type_id, mi.menu_item_id");
+    $menuStmt = $conn->prepare("SELECT mi.menu_item_id, mi.menu_type_id, mt.menu_type_name, mi.item_name, mi.item_image, mi.description, mi.est_prep_in_min, mi.price, mi.is_available FROM menu_items mi JOIN menu_types mt ON mt.menu_type_id = mi.menu_type_id WHERE mi.`{$menuArchive}` = 0 ORDER BY mi.menu_type_id, mi.menu_item_id");
     $menuStmt->execute();
     $menuResult = $menuStmt->get_result();
     $menu = [];
@@ -131,6 +131,7 @@ function listRecords(mysqli $conn): array
             'categoryId' => (int)$row['menu_type_id'],
             'category' => (string)$row['menu_type_name'],
             'name' => (string)$row['item_name'],
+            'itemImage' => (string)($row['item_image'] ?? ''),
             'description' => (string)($row['description'] ?? ''),
             'prepMinutes' => (int)$row['est_prep_in_min'],
             'price' => (float)$row['price'],
@@ -366,10 +367,11 @@ try {
         $conn->close();
         respond(['success' => false, 'error' => 'Unsupported request method.'], 405);
     }
-    $input = json_decode(file_get_contents('php://input'), true);
+    $isMultipart = str_contains(strtolower((string)($_SERVER['CONTENT_TYPE'] ?? '')), 'multipart/form-data');
+    $input = ($isMultipart || isset($_FILES['itemImage'])) ? $_POST : json_decode(file_get_contents('php://input'), true);
     if (!is_array($input)) {
         $conn->close();
-        respond(['success' => false, 'error' => 'Invalid request.'], 400);
+        respond(['success' => false, 'error' => $isMultipart ? 'The photo upload exceeded the server request limit. Choose a smaller photo.' : 'Invalid request.'], 400);
     }
 
     if (!verifyCsrfToken((string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
@@ -924,6 +926,34 @@ try {
             $conn->close();
             respond(['success' => false, 'error' => 'A dish with that name already exists.'], 409);
         }
+        $removeImage = ($input['removeImage'] ?? '') === '1';
+        $imageSelected = ($input['imageSelected'] ?? '') === '1';
+        $uploadedImage = $_FILES['itemImage'] ?? null;
+        $newImageName = null;
+        if ($imageSelected && (!$uploadedImage || $uploadedImage['error'] === UPLOAD_ERR_NO_FILE)) {
+            $conn->close();
+            respond(['success' => false, 'error' => 'The selected photo did not reach the server. Choose it again and retry.'], 400);
+        }
+        if ($uploadedImage && $uploadedImage['error'] !== UPLOAD_ERR_NO_FILE) {
+            if ($uploadedImage['error'] !== UPLOAD_ERR_OK || !is_uploaded_file($uploadedImage['tmp_name']) || $uploadedImage['size'] > 5 * 1024 * 1024) {
+                $conn->close();
+                respond(['success' => false, 'error' => 'Choose a valid dish photo smaller than 5 MB.'], 400);
+            }
+            $mime = (new finfo(FILEINFO_MIME_TYPE))->file($uploadedImage['tmp_name']);
+            $extensions = ['image/jpeg' => 'jpg', 'image/png' => 'png', 'image/gif' => 'gif', 'image/webp' => 'webp'];
+            if (!isset($extensions[$mime])) {
+                $conn->close();
+                respond(['success' => false, 'error' => 'Use a JPG, PNG, GIF, or WebP dish photo.'], 400);
+            }
+            $newImageName = 'dish-' . bin2hex(random_bytes(12)) . '.' . $extensions[$mime];
+        }
+        $oldImageName = '';
+        if ($menuId > 0) {
+            $imageStmt = $conn->prepare('SELECT item_image FROM menu_items WHERE menu_item_id = ?');
+            $imageStmt->bind_param('i', $menuId);
+            $imageStmt->execute();
+            $oldImageName = (string)($imageStmt->get_result()->fetch_assoc()['item_image'] ?? '');
+        }
         $availableValue = (int)$isAvailable;
         if ($menuId > 0) {
             $archive = $menuArchive;
@@ -940,9 +970,44 @@ try {
                 }
             }
         } else {
-            $stmt = $conn->prepare('INSERT INTO menu_items (menu_type_id, item_name, description, est_prep_in_min, price, is_available) VALUES (?, ?, ?, ?, ?, ?)');
-            $stmt->bind_param('issidi', $categoryId, $name, $description, $prep, $price, $availableValue);
+            $imageValue = $newImageName ?? '';
+            $stmt = $conn->prepare('INSERT INTO menu_items (menu_type_id, item_name, description, est_prep_in_min, price, is_available, item_image) VALUES (?, ?, ?, ?, ?, ?, ?)');
+            $stmt->bind_param('issidis', $categoryId, $name, $description, $prep, $price, $availableValue, $imageValue);
             $stmt->execute();
+            $menuId = (int)$conn->insert_id;
+        }
+        $imageDirectory = __DIR__ . '/../assets/menu-items';
+        if ($newImageName !== null || $removeImage) {
+            if (!is_dir($imageDirectory) && !mkdir($imageDirectory, 0755, true) && !is_dir($imageDirectory)) {
+                $conn->close();
+                respond(['success' => false, 'error' => 'The dish photo could not be saved.'], 500);
+            }
+        }
+        if ($newImageName !== null) {
+            $newImagePath = $imageDirectory . '/' . $newImageName;
+            if (!move_uploaded_file($uploadedImage['tmp_name'], $newImagePath)) {
+                $conn->close();
+                respond(['success' => false, 'error' => 'The photo upload did not reach the server storage folder. Check the PHP upload size limit and try again.'], 500);
+            }
+        }
+        if ($newImageName !== null || $removeImage) {
+            $imageValue = $newImageName ?? '';
+            try {
+                $imageUpdate = $conn->prepare('UPDATE menu_items SET item_image = ? WHERE menu_item_id = ?');
+                $imageUpdate->bind_param('si', $imageValue, $menuId);
+                $imageUpdate->execute();
+            } catch (Throwable $exception) {
+                if ($newImageName !== null && isset($newImagePath) && is_file($newImagePath)) @unlink($newImagePath);
+                throw $exception;
+            }
+        }
+        if (($newImageName !== null || $removeImage) && $oldImageName !== '' && $oldImageName !== $newImageName) {
+            $usageStmt = $conn->prepare('SELECT COUNT(*) AS image_uses FROM menu_items WHERE item_image = ?');
+            $usageStmt->bind_param('s', $oldImageName);
+            $usageStmt->execute();
+            $imageUses = (int)($usageStmt->get_result()->fetch_assoc()['image_uses'] ?? 0);
+            $oldImagePath = $imageDirectory . '/' . basename($oldImageName);
+            if ($imageUses === 0 && is_file($oldImagePath)) @unlink($oldImagePath);
         }
         $conn->close();
         respond(['success' => true]);

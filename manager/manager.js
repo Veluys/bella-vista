@@ -137,10 +137,11 @@
   let recordsCsrfToken = '';
 
   async function recordsRequest(payload) {
+    const isFormData = payload instanceof FormData;
     const response = await fetch('records.php', {
       method: payload ? 'POST' : 'GET',
-      headers: payload ? { 'Content-Type': 'application/json', Accept: 'application/json', 'X-CSRF-Token': recordsCsrfToken } : { Accept: 'application/json' },
-      body: payload ? JSON.stringify(payload) : undefined,
+      headers: payload ? { ...(isFormData ? {} : { 'Content-Type': 'application/json' }), Accept: 'application/json', 'X-CSRF-Token': recordsCsrfToken } : { Accept: 'application/json' },
+      body: payload ? (isFormData ? payload : JSON.stringify(payload)) : undefined,
     });
     const result = await response.json();
     if (result.csrfToken) recordsCsrfToken = result.csrfToken;
@@ -179,7 +180,7 @@
   function dishPhotoSource(item) {
     const key = normalizedMenuPhotoKey(item.name);
     if (menuPhotoOverrides.has(key)) return menuPhotoOverrides.get(key) || '';
-    return item.photoPreview || item.imageUrl || item.image || item.photoUrl || item.photo || `../assets/menu-items/dish-${Number(item.id)}.png?v=hd-20261124`;
+    return item.itemImage ? `../assets/menu-items/${encodeURIComponent(item.itemImage)}` : '';
   }
 
   function syncMockActionControls() {
@@ -2082,13 +2083,23 @@
         formMessage.textContent = 'This dish could not be saved. Please try again.';
         return;
       }
-      await recordsRequest({ action: 'save', kind: 'menu', id: editingMenuId || 0, name, description, categoryId, prepMinutes, price, isAvailable });
-      if (menuPhotoChanged) {
-        const originalKey = normalizedMenuPhotoKey(editingMenuOriginalName);
-        const updatedKey = normalizedMenuPhotoKey(name);
-        if (originalKey && originalKey !== updatedKey) menuPhotoOverrides.delete(originalKey);
-        menuPhotoOverrides.set(updatedKey, activeMenuPhotoPreview || null);
-      }
+      const payload = new FormData();
+      payload.set('action', 'save');
+      payload.set('kind', 'menu');
+      payload.set('id', String(editingMenuId || 0));
+      payload.set('name', name);
+      payload.set('description', description);
+      payload.set('categoryId', String(categoryId));
+      payload.set('prepMinutes', String(prepMinutes));
+      payload.set('price', String(price));
+      payload.set('isAvailable', String(isAvailable));
+      // Read the current file directly so a quick submit cannot race the
+      // asynchronous preview FileReader and omit the upload.
+      payload.set('imageSelected', menuPhotoInput.files?.[0] ? '1' : '0');
+      if (menuPhotoInput.files?.[0]) payload.set('itemImage', menuPhotoInput.files[0]);
+      if (menuPhotoChanged && !menuPhotoInput.files?.[0]) payload.set('removeImage', '1');
+      await recordsRequest(payload);
+      menuPhotoOverrides.clear();
       menuDialog.close();
       await loadManagerRecords();
     } catch (error) {
