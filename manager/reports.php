@@ -53,6 +53,27 @@ try {
     $dishesStmt->execute();
     $dishes = (int)($dishesStmt->get_result()->fetch_assoc()['total_dishes'] ?? 0);
 
+    $dailySales = [];
+    for ($day = 0; $day < 7; $day++) {
+        $date = $start->modify('+' . $day . ' days')->format('Y-m-d');
+        $dailySales[$date] = 0.0;
+    }
+    $dailySalesSql = "SELECT sales_date, SUM(amount) AS daily_sales FROM (
+        SELECT DATE(op.pay_datetime) AS sales_date, SUM(op.paid_amount) AS amount FROM order_payment op WHERE op.pay_datetime >= ? AND op.pay_datetime < ? GROUP BY DATE(op.pay_datetime)
+        UNION ALL
+        SELECT DATE(rp.pay_datetime) AS sales_date, SUM(rp.paid_amount) AS amount FROM reservations_payment rp WHERE rp.pay_datetime >= ? AND rp.pay_datetime < ? GROUP BY DATE(rp.pay_datetime)
+        UNION ALL
+        SELECT DATE(rf.refund_datetime) AS sales_date, -SUM(rf.refund_amount) AS amount FROM reservations_refund rf WHERE rf.refund_datetime >= ? AND rf.refund_datetime < ? GROUP BY DATE(rf.refund_datetime)
+    ) AS daily_entries GROUP BY sales_date ORDER BY sales_date";
+    $dailySalesStmt = $conn->prepare($dailySalesSql);
+    $dailySalesStmt->bind_param('ssssss', $startDate, $endDate, $startDate, $endDate, $startDate, $endDate);
+    $dailySalesStmt->execute();
+    $dailySalesResult = $dailySalesStmt->get_result();
+    while ($dailySalesRow = $dailySalesResult->fetch_assoc()) {
+        $date = (string)$dailySalesRow['sales_date'];
+        if (array_key_exists($date, $dailySales)) $dailySales[$date] = round((float)$dailySalesRow['daily_sales'], 2);
+    }
+
     $conn->close();
     reportResponse([
         'success' => true,
@@ -63,6 +84,7 @@ try {
         'dailyAverage' => round($sales / 7, 2),
         'totalReservations' => $reservations,
         'totalDishes' => $dishes,
+        'dailySales' => array_map(static fn(string $date, float $amount): array => ['date' => $date, 'amount' => $amount], array_keys($dailySales), array_values($dailySales)),
     ]);
 } catch (Throwable $error) {
     error_log('Manager report query failed: ' . $error->getMessage());

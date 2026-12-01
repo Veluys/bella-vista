@@ -175,16 +175,8 @@ requireRole('manager');
 
       <div class="reports-grid">
         <article class="report-panel daily-sales-panel">
-          <header class="report-panel-heading"><div><h3>Daily sales</h3><p>Nov 1–7, 2026</p></div><span class="report-tag">7-day trend</span></header>
-          <div class="sales-chart" role="img" aria-label="Daily food sales: Nov 1, 2,500 pesos; Nov 2, 2,800; Nov 3, 3,100; Nov 4, 3,600; Nov 5, 4,200; Nov 6, 5,000; Nov 7, 3,950.">
-            <div class="sales-bar-column"><strong>₱ 2,500</strong><span class="sales-bar" style="--bar-height:50%"><span class="sales-tooltip" aria-hidden="true"><b>Nov 1, 2026</b><strong>Food sales: ₱ 2,500.00</strong><small>9.9% of weekly sales</small></span></span><small>Nov 1</small></div>
-            <div class="sales-bar-column"><strong>₱ 2,800</strong><span class="sales-bar" style="--bar-height:56%"><span class="sales-tooltip" aria-hidden="true"><b>Nov 2, 2026</b><strong>Food sales: ₱ 2,800.00</strong><small>11.1% of weekly sales</small></span></span><small>Nov 2</small></div>
-            <div class="sales-bar-column"><strong>₱ 3,100</strong><span class="sales-bar" style="--bar-height:62%"><span class="sales-tooltip" aria-hidden="true"><b>Nov 3, 2026</b><strong>Food sales: ₱ 3,100.00</strong><small>12.3% of weekly sales</small></span></span><small>Nov 3</small></div>
-            <div class="sales-bar-column"><strong>₱ 3,600</strong><span class="sales-bar" style="--bar-height:72%"><span class="sales-tooltip" aria-hidden="true"><b>Nov 4, 2026</b><strong>Food sales: ₱ 3,600.00</strong><small>14.3% of weekly sales</small></span></span><small>Nov 4</small></div>
-            <div class="sales-bar-column"><strong>₱ 4,200</strong><span class="sales-bar" style="--bar-height:84%"><span class="sales-tooltip" aria-hidden="true"><b>Nov 5, 2026</b><strong>Food sales: ₱ 4,200.00</strong><small>16.7% of weekly sales</small></span></span><small>Nov 5</small></div>
-            <div class="sales-bar-column"><strong>₱ 5,000</strong><span class="sales-bar" style="--bar-height:100%"><span class="sales-tooltip" aria-hidden="true"><b>Nov 6, 2026</b><strong>Food sales: ₱ 5,000.00</strong><small>19.9% of weekly sales</small></span></span><small>Nov 6</small></div>
-            <div class="sales-bar-column"><strong>₱ 3,950</strong><span class="sales-bar" style="--bar-height:79%"><span class="sales-tooltip" aria-hidden="true"><b>Nov 7, 2026</b><strong>Food sales: ₱ 3,950.00</strong><small>15.7% of weekly sales</small></span></span><small>Nov 7</small></div>
-          </div>
+          <header class="report-panel-heading"><div><h3>Daily sales</h3><p id="daily-sales-range">Selected week</p></div><span class="report-tag">Daily net sales</span></header>
+          <div class="sales-line-chart" id="sales-line-chart" role="img" aria-label="Daily net sales line graph for the selected week"></div>
         </article>
 
         <article class="report-panel sales-trend-panel">

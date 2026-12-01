@@ -148,6 +148,52 @@
     return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
   }
 
+  function formatReportMoney(value) {
+    return `₱ ${Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  }
+
+  function renderDailySalesChart(dailySales) {
+    const chart = document.getElementById('sales-line-chart');
+    if (!chart) return;
+    const values = Array.isArray(dailySales) ? dailySales : [];
+    if (values.length === 0) {
+      chart.textContent = 'No daily sales data is available for this week.';
+      return;
+    }
+
+    const width = 960;
+    const height = 380;
+    const left = 88;
+    const right = 28;
+    const top = 54;
+    const bottom = 310;
+    const amounts = values.map((entry) => Number(entry.amount) || 0);
+    const dataMin = Math.min(0, ...amounts);
+    const dataMax = Math.max(0, ...amounts);
+    const span = Math.max(dataMax - dataMin, 1);
+    const min = dataMin - span * 0.08;
+    const max = dataMax + span * 0.18;
+    const xAt = (index) => left + ((width - left - right) * index) / Math.max(values.length - 1, 1);
+    const yAt = (amount) => bottom - ((amount - min) / (max - min)) * (bottom - top);
+    const polyline = values.map((entry, index) => `${xAt(index)},${yAt(amounts[index])}`).join(' ');
+    const grid = Array.from({ length: 5 }, (_, index) => {
+      const y = top + ((bottom - top) * index) / 4;
+      return `<line class="sales-line-grid" x1="${left}" y1="${y}" x2="${width - right}" y2="${y}"/>`;
+    }).join('');
+    const points = values.map((entry, index) => {
+      const x = xAt(index);
+      const y = yAt(amounts[index]);
+      const date = formatReportDate(entry.date);
+      const exactValue = formatReportMoney(amounts[index]);
+      const labelY = Math.max(y - 14, 22);
+      const labelWidth = Math.max(exactValue.length * 9 + 14, 58);
+      return `<g><title>${escapeHtml(date)}: ${escapeHtml(exactValue)}</title><circle class="sales-line-point" cx="${x}" cy="${y}" r="6"/><rect class="sales-line-value-bg" x="${x - labelWidth / 2}" y="${labelY - 19}" width="${labelWidth}" height="25" rx="6"/><text class="sales-line-value" x="${x}" y="${labelY}" text-anchor="middle">${escapeHtml(exactValue)}</text><text class="sales-line-axis" x="${x}" y="350" text-anchor="middle">${escapeHtml(date)}</text></g>`;
+    }).join('');
+
+    chart.innerHTML = `<svg viewBox="0 0 ${width} ${height}" preserveAspectRatio="none" aria-hidden="true">${grid}<line class="sales-line-grid" x1="${left}" y1="${bottom}" x2="${width - right}" y2="${bottom}"/><polyline class="sales-line-path" points="${polyline}"/>${points}</svg>`;
+    chart.setAttribute('aria-label', `Daily net sales from ${formatReportDate(values[0].date)} to ${formatReportDate(values[values.length - 1].date)}: ${values.map((entry, index) => `${formatReportDate(entry.date)} ${formatReportMoney(amounts[index])}`).join('; ')}.`);
+  }
+
   async function loadWeeklyReport() {
     if (!reportWeekInput) return;
     const week = reportWeekInput.value || sundayWeekStart();
@@ -161,8 +207,10 @@
       const range = startYear === endYear
         ? `${formatReportDate(report.startDate)}–${formatReportDate(report.endDate)}, ${endYear}`
         : `${formatReportDate(report.startDate)}, ${startYear}–${formatReportDate(report.endDate)}, ${endYear}`;
-      document.getElementById('report-total-sales').textContent = `₱ ${Number(report.totalSales).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-      document.getElementById('report-daily-average').textContent = `₱ ${Number(report.dailyAverage).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      document.getElementById('daily-sales-range').textContent = range;
+      renderDailySalesChart(report.dailySales);
+      document.getElementById('report-total-sales').textContent = formatReportMoney(report.totalSales);
+      document.getElementById('report-daily-average').textContent = formatReportMoney(report.dailyAverage);
       document.getElementById('report-total-reservations').textContent = Number(report.totalReservations).toLocaleString();
       document.getElementById('report-total-dishes').textContent = Number(report.totalDishes).toLocaleString();
       document.querySelectorAll('[data-report-range]').forEach((element) => { element.textContent = range; });
@@ -174,6 +222,8 @@
         if (element) element.textContent = 'Unavailable';
       });
       document.querySelectorAll('[data-report-range]').forEach((element) => { element.textContent = error.message; });
+      const chart = document.getElementById('sales-line-chart');
+      if (chart) chart.textContent = error.message;
     }
   }
   if (reportWeekInput) {
