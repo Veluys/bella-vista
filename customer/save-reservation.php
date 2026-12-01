@@ -120,10 +120,13 @@ try {
     $reservationId = (int)$conn->insert_id;
 
     $baseFeeCents = (int)round((float)$table['reservation_fee'] * 100);
-    $chargedCents = $paymentOption === 'down' ? (int)round($baseFeeCents * 0.30) : $baseFeeCents;
+    $vipSurchargeCents = strtolower((string)$table['table_type_name']) === 'vip' ? max(0, $guests - 15) * 30000 : 0;
+    $billCents = $baseFeeCents + $vipSurchargeCents;
+    $chargedCents = ($paymentOption === 'down' ? (int)round($baseFeeCents * 0.30) : $baseFeeCents) + $vipSurchargeCents;
     $chargedAmount = number_format($chargedCents / 100, 2, '.', '');
+    $billAmount = number_format($billCents / 100, 2, '.', '');
     $paymentStmt = $conn->prepare("INSERT INTO reservations_payment (reservation_id, charged_fee, paid_amount, pay_method, pay_datetime) VALUES (?, ?, ?, 'cashless', NOW())");
-    $paymentStmt->bind_param('iss', $reservationId, $chargedAmount, $chargedAmount);
+    $paymentStmt->bind_param('iss', $reservationId, $billAmount, $chargedAmount);
     $paymentStmt->execute();
 
     $orderStmt = $conn->prepare("INSERT INTO orders (reservation_id, status, order_datetime, is_preorder) VALUES (?, 'pending', NOW(), TRUE)");
@@ -179,6 +182,8 @@ try {
         'email' => $email,
         'phone' => $phone,
         'fee' => (float)$table['reservation_fee'],
+        'vipSurcharge' => $vipSurchargeCents / 100,
+        'reservationBill' => $billCents / 100,
         'chargedFee' => $chargedCents / 100,
         'preorderTotal' => $totalCents / 100,
     ]);

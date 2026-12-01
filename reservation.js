@@ -379,10 +379,15 @@
     function paymentBaseAmount() {
         return Number(state.table?.fee || 0);
     }
+    function vipGuestSurcharge() {
+        const isVip = String(state.table?.type || "").toLowerCase() === "vip";
+        return isVip ? Math.max(0, Number(state.guests) - 15) * 300 : 0;
+    }
     function paymentAmount(option = state.paymentOption) {
-        const total = paymentBaseAmount();
+        const reservationFee = paymentBaseAmount();
+        const surcharge = vipGuestSurcharge();
         return (
-            Math.round(total * (option === "downpayment" ? 0.3 : 1) * 100) / 100
+            Math.round((reservationFee * (option === "downpayment" ? 0.3 : 1) + surcharge) * 100) / 100
         );
     }
     function paymentDue() {
@@ -826,6 +831,7 @@
     }
     function renderPayment() {
         const fee = state.table?.fee || 0;
+        const surcharge = vipGuestSurcharge();
         const standard =
             state.table && state.table.type.toLowerCase() === "standard";
         const paymentTotal = editMode ? paymentDue() : paymentAmount();
@@ -842,7 +848,7 @@
         const orderLines = pickedItems();
         return `${stepHeader("Reservation Fee", editMode ? "Review the updated bill and any payment difference." : standard ? "Standard tables have no reservation fee, so no payment choice is needed." : "Choose downpayment or full payment.")}
       ${editMode ? `<div class="payment-section-label">Updated Reservation Bill</div><p class="payment-edit-note">Your previous payment is applied to the updated bill.</p>` : standard ? `<div class="payment-section-label">No reservation fee is due</div>` : `<div class="payment-section-label">Payment Option</div><div class="payment-grid payment-option-grid"><label class="payment-choice"><input type="radio" name="payment-option" value="downpayment" ${state.paymentOption === "downpayment" ? "checked" : ""}><span><strong>30% Down Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount("downpayment"))}</b></label><label class="payment-choice"><input type="radio" name="payment-option" value="full" ${state.paymentOption === "full" ? "checked" : ""}><span><strong>Full Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount("full"))}</b></label></div>`}
-      <div class="payment-calculation"><div><span>Reservation fee</span><b>${money(fee)}</b></div>${orderLines.length ? orderLines.map(({ item, quantity }) => `<div class="payment-item-line"><span>${safe(item.name)} × ${quantity}</span><b>${money(item.price * quantity)}</b></div>`).join("") : "<div><span>Pre-order</span><b>None</b></div>"}<div><span>Pre-order total (billed separately)</span><b>${money(subtotal())}</b></div>${editMode ? `<div><span>Previously paid</span><b>${money(previouslyPaid)}</b></div>` : ""}<div class="payment-total-row"><span>${editMode ? "Payment due now" : standard ? "Reservation fee due" : state.paymentOption === "downpayment" ? "30% downpayment amount" : "Full payment amount"}</span><b>${money(paymentTotal)}</b></div>${refundEstimate > 0 ? `<div class="payment-refund-row"><span>Refund if updated</span><b>${money(refundEstimate)}</b></div>` : ""}</div>
+      <div class="payment-calculation"><div><span>Reservation fee</span><b>${money(fee)}</b></div>${surcharge > 0 ? `<div><span>VIP additional guest fee (${state.guests - 15} × ₱300)</span><b>${money(surcharge)}</b></div>` : ""}${orderLines.length ? orderLines.map(({ item, quantity }) => `<div class="payment-item-line"><span>${safe(item.name)} × ${quantity}</span><b>${money(item.price * quantity)}</b></div>`).join("") : "<div><span>Pre-order</span><b>None</b></div>"}<div><span>Pre-order total (billed separately)</span><b>${money(subtotal())}</b></div>${editMode ? `<div><span>Previously paid</span><b>${money(previouslyPaid)}</b></div>` : ""}<div class="payment-total-row"><span>${editMode ? "Payment due now" : standard ? "Reservation fee due" : state.paymentOption === "downpayment" ? "30% downpayment + VIP fee" : "Full payment amount"}</span><b>${money(paymentTotal)}</b></div>${refundEstimate > 0 ? `<div class="payment-refund-row"><span>Refund if updated</span><b>${money(refundEstimate)}</b></div>` : ""}</div>
       <div class="action-row"><button type="button" class="step-action" data-back>Back</button><span></span></div>`;
     }
     function renderConfirmation(reservation) {

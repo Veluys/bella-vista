@@ -155,7 +155,8 @@ try {
     }
 
     $feeCents = (int)round((float)$table['reservation_fee'] * 100);
-    $currentBillCents = $feeCents;
+    $vipSurchargeCents = strtolower((string)$table['table_type_name']) === 'vip' ? max(0, $guests - 15) * 30000 : 0;
+    $currentBillCents = $feeCents + $vipSurchargeCents;
     $targetPaidCents = $currentBillCents;
 
     $paymentStmt = $conn->prepare('SELECT payment_id, paid_amount FROM reservations_payment WHERE reservation_id = ? FOR UPDATE');
@@ -243,6 +244,7 @@ try {
         'tableLabel' => (string)$table['table_type_name'] . ' ' . (string)$table['table_code'],
         'paymentAmount' => (float)$chargeAmount,
         'paidAmount' => (float)number_format($targetPaidCents / 100, 2, '.', ''),
+        'vipSurcharge' => $vipSurchargeCents / 100,
         'refundAmount' => (float)number_format($refundCents / 100, 2, '.', ''),
         'items' => array_map(static fn($item) => ['id' => $item['id'], 'quantity' => $item['quantity']], $pricedItems),
     ]]);

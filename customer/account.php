@@ -221,6 +221,7 @@ $reservationNow = new DateTimeImmutable('now', $reservationTimezone);
               $canEdit = strtolower((string)$reservation['status']) === 'confirmed' && (string)$reservation['reservation_date'] !== $tomorrowDate;
               $paid = (float)($reservation['paid_amount'] ?? 0);
               $fee = (float)$reservation['reservation_fee'];
+              $vipSurcharge = strtolower((string)$reservation['table_type_name']) === 'vip' ? max(0, (int)$reservation['guests_num'] - 15) * 300 : 0;
               $dateLabel = date('l, F d, Y', strtotime((string)$reservation['reservation_date']));
               $timeLabel = date('g:i A', strtotime((string)$reservation['start_time'])) . ' – ' . date('g:i A', strtotime((string)$reservation['end_time']));
           ?>
@@ -230,7 +231,7 @@ $reservationNow = new DateTimeImmutable('now', $reservationTimezone);
             <div class="account-reservation-details">
               <div><span>Date</span><strong><?= h($dateLabel) ?></strong></div><div><span>Time</span><strong><?= h($timeLabel) ?></strong></div>
               <div><span>Table</span><strong><?= h((string)$reservation['table_type_name'] . ' ' . (string)$reservation['table_code']) ?></strong></div><div><span>Guests</span><strong><?= (int)$reservation['guests_num'] ?> <?= (int)$reservation['guests_num'] === 1 ? 'person' : 'persons' ?></strong></div>
-              <div><span>Reservation Fee</span><strong>₱<?= number_format($fee, 2) ?></strong></div><div><span>Payment Method</span><strong><?= h(ucfirst((string)($reservation['pay_method'] ?? 'Not recorded'))) ?></strong></div>
+              <div><span>Reservation Fee</span><strong>₱<?= number_format($fee, 2) ?></strong></div><?php if ($vipSurcharge > 0): ?><div><span>VIP Additional Guest Fee</span><strong>₱<?= number_format($vipSurcharge, 2) ?></strong></div><div><span>Total Reservation Bill</span><strong>₱<?= number_format($fee + $vipSurcharge, 2) ?></strong></div><?php endif; ?><div><span>Payment Method</span><strong><?= h(ucfirst((string)($reservation['pay_method'] ?? 'Not recorded'))) ?></strong></div>
               <div class="account-preorder"><span>Pre-Order</span><strong><?= h((string)($reservation['preorder_items'] ?: 'No pre-order recorded')) ?></strong></div>
             </div>
             <div class="account-reservation-meta"><span>Booking details from your reservation history.</span><span class="account-status status-<?= h(strtolower((string)$reservation['status'])) ?>">Status: <?= h($status) ?></span></div>

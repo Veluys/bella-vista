@@ -38,7 +38,7 @@ function settleCompletedReservations(mysqli $conn, string $settledAt): void
             'priceCents' => (int)round((float)$item['price'] * 100),
         ];
     }
-    $candidateStmt = $conn->prepare("SELECT r.reservation_id FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE r.status = 'completed' AND ((NOT EXISTS (SELECT 1 FROM orders onsite WHERE onsite.reservation_id = r.reservation_id AND onsite.is_preorder = 0) AND EXISTS (SELECT 1 FROM menu_items WHERE price >= 0.01)) OR tt.reservation_fee > GREATEST(COALESCE((SELECT SUM(paid_amount) FROM reservations_payment WHERE reservation_id = r.reservation_id), 0) - COALESCE((SELECT SUM(refund_amount) FROM reservations_refund WHERE reservation_id = r.reservation_id), 0), 0) OR EXISTS (SELECT 1 FROM orders unpaid JOIN order_payment op ON op.order_id = unpaid.order_id WHERE unpaid.reservation_id = r.reservation_id AND unpaid.status <> 'cancelled' AND op.paid_amount < op.total_amount) OR EXISTS (SELECT 1 FROM orders unpaid WHERE unpaid.reservation_id = r.reservation_id AND unpaid.status <> 'cancelled' AND NOT EXISTS (SELECT 1 FROM order_payment op WHERE op.order_id = unpaid.order_id)) OR (LOWER(tt.table_type_name) = 'standard' AND COALESCE((SELECT SUM(oi.quantity * oi.price) FROM orders standard_orders JOIN order_items oi ON oi.order_id = standard_orders.order_id WHERE standard_orders.reservation_id = r.reservation_id AND standard_orders.status <> 'cancelled'), 0) < 1000)) ORDER BY r.reservation_id");
+    $candidateStmt = $conn->prepare("SELECT r.reservation_id FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE r.status = 'completed' AND ((NOT EXISTS (SELECT 1 FROM orders onsite WHERE onsite.reservation_id = r.reservation_id AND onsite.is_preorder = 0) AND EXISTS (SELECT 1 FROM menu_items WHERE price >= 0.01)) OR (tt.reservation_fee + CASE WHEN LOWER(tt.table_type_name) = 'vip' THEN GREATEST(r.guests_num - 15, 0) * 300 ELSE 0 END) > GREATEST(COALESCE((SELECT SUM(paid_amount) FROM reservations_payment WHERE reservation_id = r.reservation_id), 0) - COALESCE((SELECT SUM(refund_amount) FROM reservations_refund WHERE reservation_id = r.reservation_id), 0), 0) OR EXISTS (SELECT 1 FROM orders unpaid JOIN order_payment op ON op.order_id = unpaid.order_id WHERE unpaid.reservation_id = r.reservation_id AND unpaid.status <> 'cancelled' AND op.paid_amount < op.total_amount) OR EXISTS (SELECT 1 FROM orders unpaid WHERE unpaid.reservation_id = r.reservation_id AND unpaid.status <> 'cancelled' AND NOT EXISTS (SELECT 1 FROM order_payment op WHERE op.order_id = unpaid.order_id)) OR (LOWER(tt.table_type_name) = 'standard' AND COALESCE((SELECT SUM(oi.quantity * oi.price) FROM orders standard_orders JOIN order_items oi ON oi.order_id = standard_orders.order_id WHERE standard_orders.reservation_id = r.reservation_id AND standard_orders.status <> 'cancelled'), 0) < 1000)) ORDER BY r.reservation_id");
     $candidateStmt->execute();
     $candidateResult = $candidateStmt->get_result();
     $reservationIds = [];
@@ -50,7 +50,7 @@ function settleCompletedReservations(mysqli $conn, string $settledAt): void
         try {
             $conn->begin_transaction();
 
-            $reservationStmt = $conn->prepare("SELECT r.reservation_id, r.table_id, r.start_time, tt.table_type_name, tt.reservation_fee FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE r.reservation_id = ? AND r.status = 'completed' FOR UPDATE");
+            $reservationStmt = $conn->prepare("SELECT r.reservation_id, r.table_id, r.start_time, r.guests_num, tt.table_type_name, tt.reservation_fee FROM reservations r JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE r.reservation_id = ? AND r.status = 'completed' FOR UPDATE");
             $reservationStmt->bind_param('i', $reservationId);
             $reservationStmt->execute();
             $reservation = $reservationStmt->get_result()->fetch_assoc();
@@ -90,7 +90,8 @@ function settleCompletedReservations(mysqli $conn, string $settledAt): void
             }
             $reservationPaymentsCents = max(0, $reservationPaymentsCents);
 
-            $reservationBillCents = (int)round((float)$reservation['reservation_fee'] * 100);
+            $reservationBillCents = (int)round((float)$reservation['reservation_fee'] * 100)
+                + (strtolower((string)$reservation['table_type_name']) === 'vip' ? max(0, (int)$reservation['guests_num'] - 15) * 30000 : 0);
             $unpaidReservationCents = max(0, $reservationBillCents - $reservationPaymentsCents);
             if ($unpaidReservationCents > 0) {
                 $reservationCharge = number_format($reservationBillCents / 100, 2, '.', '');

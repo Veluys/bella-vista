@@ -708,7 +708,7 @@ try {
             $rejectEdit('This preorder can no longer be changed.');
         }
 
-        $tableStmt = $conn->prepare('SELECT t.table_id, t.table_code, t.is_archived, tt.max_capacity, tt.reservation_fee FROM `tables` t JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE t.table_id = ? FOR UPDATE');
+        $tableStmt = $conn->prepare('SELECT t.table_id, t.table_code, t.is_archived, tt.table_type_name, tt.max_capacity, tt.reservation_fee FROM `tables` t JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE t.table_id = ? FOR UPDATE');
         $tableStmt->bind_param('i', $tableId);
         $tableStmt->execute();
         $table = $tableStmt->get_result()->fetch_assoc();
@@ -804,7 +804,8 @@ try {
         }
         $previouslyPaidCents = max(0, $previousPaymentsCents - $previousRefundsCents);
         $feeCents = (int)round((float)$table['reservation_fee'] * 100);
-        $currentBillCents = $feeCents;
+        $vipSurchargeCents = strtolower((string)$table['table_type_name']) === 'vip' ? max(0, $guests - 15) * 30000 : 0;
+        $currentBillCents = $feeCents + $vipSurchargeCents;
         $refundDifferenceCents = max(0, $previouslyPaidCents - $currentBillCents);
         $additionalPaymentCents = max(0, $currentBillCents - $previouslyPaidCents);
         $paymentDateTime = (new DateTimeImmutable('now', $bookingTimezone))->format('Y-m-d H:i:s');
