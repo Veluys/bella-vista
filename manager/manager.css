@@ -2378,8 +2378,7 @@ button[class*="archive"]:active,
     border-radius: 9px;
     background: #fffdfa;
 }
-.reservation-metric-grid small,
-.related-metric-grid small {
+.reservation-metric-grid small {
     color: #8e7c69;
     font-size: 9px;
 }
@@ -2569,36 +2568,6 @@ button[class*="archive"]:active,
 }
 .top-dish-list li > small span {
     text-align: right;
-}
-.related-metrics-panel {
-    min-height: 260px;
-}
-.related-metric-grid {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 10px;
-    margin-bottom: 16px;
-}
-.related-metric-grid > div {
-    display: grid;
-    min-height: 72px;
-    align-content: center;
-    gap: 8px;
-    padding: 12px;
-    border: 1px solid #e2d5c3;
-    border-radius: 8px;
-    background: #fffdfa;
-}
-.related-metric-grid strong {
-    color: #3b2921;
-    font:
-        600 14px/1.1 Lora,
-        Georgia,
-        serif;
-    white-space: nowrap;
-}
-.related-summary {
-    gap: 6px;
 }
 .menu-edit-dialog {
     width: min(440px, calc(100% - 28px));
@@ -2962,9 +2931,6 @@ body.menu-table-active .manager-footer {
     }
     .reservation-summary-card strong {
         font-size: 15px;
-    }
-    .related-metric-grid {
-        grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .category-bars > div {
         grid-template-columns: 90px minmax(25px, 1fr) 38px;
@@ -4639,8 +4605,7 @@ body.manager-page .manager-page-title {
 .report-stat-list > div {
     font-size: 12px;
 }
-.reservation-metric-grid small,
-.related-metric-grid small {
+.reservation-metric-grid small {
     font-size: 12px;
 }
 .reservation-metric-grid strong {
@@ -4658,9 +4623,6 @@ body.manager-page .manager-page-title {
 }
 .top-dish-list li > small {
     font-size: 11px;
-}
-.related-metric-grid strong {
-    font-size: 17px;
 }
 
 @media (max-width: 850px) {

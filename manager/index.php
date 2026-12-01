@@ -14,7 +14,7 @@ requireRole('manager');
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/site-layout.css?v=4">
-  <link rel="stylesheet" href="manager.css?v=95">
+  <link rel="stylesheet" href="manager.css?v=96">
 </head>
 <body class="manager-page">
   <header class="manager-header">
@@ -223,11 +223,6 @@ requireRole('manager');
           <ol class="top-dish-list" id="top-dish-list" aria-label="Top five dishes by revenue"></ol>
         </article>
 
-        <article class="report-panel related-metrics-panel">
-          <header class="report-panel-heading"><h3>Related restaurant metrics</h3><small>Nov 1–7</small></header>
-          <div class="related-metric-grid"><div><small>Avg dish price</small><strong>202.82</strong></div><div><small>Avg guests / day</small><strong>11.4</strong></div><div><small>Completion rate</small><strong>22.2%</strong></div><div><small>Peak day</small><strong>Nov 6</strong></div></div>
-          <dl class="report-stat-list related-summary"><div><dt>Completed reservations</dt><dd>2 of 9</dd></div><div><dt>Best-selling category</dt><dd>Category 1</dd></div><div><dt>Top dish by revenue</dt><dd>Beef Kare-Kare</dd></div></dl>
-        </article>
       </div>
     </section>
 
