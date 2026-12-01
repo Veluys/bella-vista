@@ -2546,8 +2546,16 @@ button[class*="archive"]:active,
     padding: 7px 0;
     border-bottom: 1px solid #e8ddcc;
 }
-.top-dish-list li:last-child { border-bottom:0; }
-.top-dish-list .top-dishes-empty { grid-row:1 / -1; align-items:center; border-bottom:0; color:#8e7c69; font-size:11px; }
+.top-dish-list li:last-child {
+    border-bottom: 0;
+}
+.top-dish-list .top-dishes-empty {
+    grid-row: 1 / -1;
+    align-items: center;
+    border-bottom: 0;
+    color: #8e7c69;
+    font-size: 11px;
+}
 .top-dish-list li > div,
 .top-dish-list li > small {
     display: flex;
@@ -2560,8 +2568,14 @@ button[class*="archive"]:active,
     font-size: 10px;
     font-weight: 600;
 }
-.top-dish-list li strong { min-width:0; overflow-wrap:anywhere; }
-.top-dish-list li b { flex:0 0 auto; white-space:nowrap; }
+.top-dish-list li strong {
+    min-width: 0;
+    overflow-wrap: anywhere;
+}
+.top-dish-list li b {
+    flex: 0 0 auto;
+    white-space: nowrap;
+}
 .top-dish-list li > small {
     color: #8e7c69;
     font-size: 8px;

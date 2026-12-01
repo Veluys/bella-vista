@@ -1,43 +1,181 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0c0908">
-  <link rel="icon" type="image/png" href="assets/images/favicon.png">
-  <title>Table Reservation | Bella Vista Dining</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="reservation.css?v=reservation-edit-payment-1">
-  <link rel="stylesheet" href="css/site-layout.css?v=5">
-</head>
-<body class="reservations-page">
-  <header class="res-header">
-    <a class="res-brand" href="index.html"><img src="assets/images/bella-vista-logo.png" alt=""><span>Bella Vista Dining</span></a>
-    <nav aria-label="Main navigation"><a id="reservation-home-link" href="index.html">Home</a><a id="reservation-about-link" href="index.html#about">About</a><a id="reservation-menu-link" href="index.html#menu">Menu</a><a id="reservation-visit-link" href="index.html#visit">Visit</a><a class="active" href="reservation.html">Reservation</a><a class="signin" id="reservation-account-link" href="signin.php">Sign in</a></nav>
-  </header><main class="reservation-page">
-    <div class="title-row"><div><h1>Table Reservation</h1><p class="hours">TUESDAY–SUNDAY | 10:00 AM – 10:00 PM</p></div><div class="progress-wrap"><div class="progress-steps" id="step-label" aria-label="Reservation progress"><span class="active" aria-current="step">1 Date &amp; guests</span><span>2 Time &amp; table</span><span>3 Pre-order</span><span>4 Details</span><span>5 Payment</span></div><div class="progress-track"><span id="progress-fill"></span></div></div></div>
-    <div id="service-message" class="service-message" role="status" hidden></div>
-    <div class="reservation-grid">
-      <section id="step-panel" class="step-panel" aria-live="polite"></section>
-      <aside class="summary-panel">
-        <p class="summary-kicker">YOUR RESERVATION</p>
-        <div class="summary-date"><strong id="summary-date">Choose a date</strong><span id="summary-time">—</span></div>
-        <div class="summary-rows"><div><span>Table</span><b id="summary-table">—</b></div><div><span>Guests</span><b id="summary-guests">—</b></div><div><span>Pre-order</span><b id="summary-items">—</b></div></div>
-        <div class="summary-total"><span>Pre-order Total</span><b id="summary-preorder-total">—</b></div>
-        <div class="summary-total"><span>Reservation Fee</span><b id="summary-fee">—</b></div>
-        <div class="summary-total"><span>Payment</span><b id="summary-payment">Choose payment option</b></div>
-        <p class="summary-note" id="summary-note">Choose a date, guest count, and table to see your booking details.</p>
-        <label class="policy-accept"><input id="policy-check" type="checkbox" disabled><span>I have read and accept the <button type="button" id="policy-link">policies</button>.</span></label>
-        <button class="reserve-button" id="reserve-button" type="button" disabled>Reserve</button>
-        <p class="guest-note">No account is needed to reserve a table. Guest bookings can be changed by contacting customer support.</p>
-      </aside>
-    </div>
-    <footer class="res-footer"><span>BELLA VISTA DINING</span><span id="footer-step">Step 1 of 5</span></footer>
-  </main>
-  <dialog id="policy-dialog" class="policy-dialog"><form method="dialog"><button class="dialog-close" aria-label="Close">×</button><p class="summary-kicker">HOUSE POLICIES</p><h2>Before you reserve</h2><ul><li>Reservations are available Tuesday through Sunday, 10:00 AM–10:00 PM.</li><li>Book at least one day ahead, up to one month in advance. Dining blocks are two hours.</li><li>Arrive within the 15-minute grace period. Tables are released after the grace period only for no-shows.</li><li>Cancel at least 24 hours before the reservation to qualify for a refund.</li><li>Preorders may be placed or cancelled until 3 hours before the reservation.</li><li>Standard tables have no reservation fee and a ₱1,000 minimum food bill. Family/VIP rooms have a reservation fee; unused amounts are not refunded.</li></ul><button class="continue-policy" value="close">I understand</button></form></dialog>
-  <script src="js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="reservation.js?v=account-profile-1" charset="utf-8" defer></script>
-</body>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#0c0908" />
+        <link rel="icon" type="image/png" href="assets/images/favicon.png" />
+        <title>Table Reservation | Bella Vista Dining</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <link
+            rel="stylesheet"
+            href="reservation.css?v=reservation-edit-payment-1"
+        />
+        <link rel="stylesheet" href="css/site-layout.css?v=5" />
+    </head>
+    <body class="reservations-page">
+        <header class="res-header">
+            <a class="res-brand" href="index.html"
+                ><img src="assets/images/bella-vista-logo.png" alt="" /><span
+                    >Bella Vista Dining</span
+                ></a
+            >
+            <nav aria-label="Main navigation">
+                <a id="reservation-home-link" href="index.html">Home</a
+                ><a id="reservation-about-link" href="index.html#about">About</a
+                ><a id="reservation-menu-link" href="index.html#menu">Menu</a
+                ><a id="reservation-visit-link" href="index.html#visit">Visit</a
+                ><a class="active" href="reservation.html">Reservation</a
+                ><a
+                    class="signin"
+                    id="reservation-account-link"
+                    href="signin.php"
+                    >Sign in</a
+                >
+            </nav>
+        </header>
+        <main class="reservation-page">
+            <div class="title-row">
+                <div>
+                    <h1>Table Reservation</h1>
+                    <p class="hours">TUESDAY–SUNDAY | 10:00 AM – 10:00 PM</p>
+                </div>
+                <div class="progress-wrap">
+                    <div
+                        class="progress-steps"
+                        id="step-label"
+                        aria-label="Reservation progress"
+                    >
+                        <span class="active" aria-current="step"
+                            >1 Date &amp; guests</span
+                        ><span>2 Time &amp; table</span><span>3 Pre-order</span
+                        ><span>4 Details</span><span>5 Payment</span>
+                    </div>
+                    <div class="progress-track">
+                        <span id="progress-fill"></span>
+                    </div>
+                </div>
+            </div>
+            <div
+                id="service-message"
+                class="service-message"
+                role="status"
+                hidden
+            ></div>
+            <div class="reservation-grid">
+                <section
+                    id="step-panel"
+                    class="step-panel"
+                    aria-live="polite"
+                ></section>
+                <aside class="summary-panel">
+                    <p class="summary-kicker">YOUR RESERVATION</p>
+                    <div class="summary-date">
+                        <strong id="summary-date">Choose a date</strong
+                        ><span id="summary-time">—</span>
+                    </div>
+                    <div class="summary-rows">
+                        <div><span>Table</span><b id="summary-table">—</b></div>
+                        <div>
+                            <span>Guests</span><b id="summary-guests">—</b>
+                        </div>
+                        <div>
+                            <span>Pre-order</span><b id="summary-items">—</b>
+                        </div>
+                    </div>
+                    <div class="summary-total">
+                        <span>Pre-order Total</span
+                        ><b id="summary-preorder-total">—</b>
+                    </div>
+                    <div class="summary-total">
+                        <span>Reservation Fee</span><b id="summary-fee">—</b>
+                    </div>
+                    <div class="summary-total">
+                        <span>Payment</span
+                        ><b id="summary-payment">Choose payment option</b>
+                    </div>
+                    <p class="summary-note" id="summary-note">
+                        Choose a date, guest count, and table to see your
+                        booking details.
+                    </p>
+                    <label class="policy-accept"
+                        ><input
+                            id="policy-check"
+                            type="checkbox"
+                            disabled
+                        /><span
+                            >I have read and accept the
+                            <button type="button" id="policy-link">
+                                policies</button
+                            >.</span
+                        ></label
+                    >
+                    <button
+                        class="reserve-button"
+                        id="reserve-button"
+                        type="button"
+                        disabled
+                    >
+                        Reserve
+                    </button>
+                    <p class="guest-note">
+                        No account is needed to reserve a table. Guest bookings
+                        can be changed by contacting customer support.
+                    </p>
+                </aside>
+            </div>
+            <footer class="res-footer">
+                <span>BELLA VISTA DINING</span
+                ><span id="footer-step">Step 1 of 5</span>
+            </footer>
+        </main>
+        <dialog id="policy-dialog" class="policy-dialog">
+            <form method="dialog">
+                <button class="dialog-close" aria-label="Close">×</button>
+                <p class="summary-kicker">HOUSE POLICIES</p>
+                <h2>Before you reserve</h2>
+                <ul>
+                    <li>
+                        Reservations are available Tuesday through Sunday, 10:00
+                        AM–10:00 PM.
+                    </li>
+                    <li>
+                        Book at least one day ahead, up to one month in advance.
+                        Dining blocks are two hours.
+                    </li>
+                    <li>
+                        Arrive within the 15-minute grace period. Tables are
+                        released after the grace period only for no-shows.
+                    </li>
+                    <li>
+                        Cancel at least 24 hours before the reservation to
+                        qualify for a refund.
+                    </li>
+                    <li>
+                        Preorders may be placed or cancelled until 3 hours
+                        before the reservation.
+                    </li>
+                    <li>
+                        Standard tables have no reservation fee and a ₱1,000
+                        minimum food bill. Family/VIP rooms have a reservation
+                        fee; unused amounts are not refunded.
+                    </li>
+                </ul>
+                <button class="continue-policy" value="close">
+                    I understand
+                </button>
+            </form>
+        </dialog>
+        <script src="js/form-validation.js?v=2" charset="utf-8" defer></script>
+        <script
+            src="reservation.js?v=account-profile-1"
+            charset="utf-8"
+            defer
+        ></script>
+    </body>
 </html>

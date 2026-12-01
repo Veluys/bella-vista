@@ -1,229 +1,231 @@
 /* Keep the authentication cards at their established size without inner scrolling. */
 .auth-page .auth-panel,
 .auth-page .signup-panel {
-  box-sizing: border-box;
-  height: auto;
-  max-height: none;
-  overflow: visible;
-  scrollbar-width: none;
-  -ms-overflow-style: none;
+    box-sizing: border-box;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    scrollbar-width: none;
+    -ms-overflow-style: none;
 }
 
 body.signin-site .auth-page .signin-panel,
 body.signup-site .auth-page .signup-panel,
 body.reset-password-page .auth-page .reset-panel {
-  min-height: 0;
+    min-height: 0;
 }
 
 body.signup-site .auth-page .signup-panel {
-  display: flex;
-  flex-direction: column;
+    display: flex;
+    flex-direction: column;
 }
 
 body.signup-site .auth-page .signup-panel .auth-form {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-content: start;
-  gap: 8px 14px;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    align-content: start;
+    gap: 8px 14px;
 }
 
 body.signup-site .auth-page .signup-field {
-  min-width: 0;
+    min-width: 0;
 }
 
 body.signup-site .auth-page .signup-field label {
-  font-size: 12px;
-  line-height: 1.25;
+    font-size: 12px;
+    line-height: 1.25;
 }
 
 body.signup-site .auth-page .signup-field input {
-  min-height: 44px;
-  padding-inline: 12px;
-  font-size: 13px;
+    min-height: 44px;
+    padding-inline: 12px;
+    font-size: 13px;
 }
 
 body.signup-site .auth-page .signup-panel .auth-submit,
 body.signup-site .auth-page .signup-panel .form-message {
-  grid-column: 1 / -1;
+    grid-column: 1 / -1;
 }
 
 body.signup-site .auth-page .signup-panel .auth-submit {
-  min-height: 46px;
-  margin-top: 5px;
+    min-height: 46px;
+    margin-top: 5px;
 }
 
 body.signup-site .auth-page .signup-panel > .signup-prompt {
-  flex: 0 0 auto;
-  margin-top: 10px;
-  padding-top: 10px;
+    flex: 0 0 auto;
+    margin-top: 10px;
+    padding-top: 10px;
 }
 
 body.signin-site .auth-page .signin-panel .auth-form,
 body.reset-password-page .auth-page .reset-panel .auth-form {
-  gap: 8px;
+    gap: 8px;
 }
 
 body.signin-site .auth-page .signin-panel .auth-form label,
 body.reset-password-page .auth-page .reset-panel .auth-form label {
-  margin-top: 2px;
-  line-height: 1.25;
+    margin-top: 2px;
+    line-height: 1.25;
 }
 
 body.signin-site .auth-page .signin-panel .auth-form input,
 body.reset-password-page .auth-page .reset-panel .auth-form input {
-  min-height: 44px;
-  padding-inline: 13px;
-  font-size: 13px;
+    min-height: 44px;
+    padding-inline: 13px;
+    font-size: 13px;
 }
 
 body.signin-site .auth-page .signin-panel .auth-submit,
 body.reset-password-page .auth-page .reset-panel .auth-submit {
-  min-height: 46px;
-  margin-top: 7px;
+    min-height: 46px;
+    margin-top: 7px;
 }
 
 body.signin-site .auth-page .signin-actions {
-  margin-top: 12px;
-  padding-top: 10px;
-  gap: 9px;
+    margin-top: 12px;
+    padding-top: 10px;
+    gap: 9px;
 }
 
 body.signin-site .auth-page .signin-actions .signup-prompt,
 body.signup-site .auth-page .signup-panel > .signup-prompt {
-  font-size: 12px;
+    font-size: 12px;
 }
 
 body.reset-password-page .auth-page .reset-panel .auth-intro {
-  margin-bottom: 12px;
+    margin-bottom: 12px;
 }
 
 body.reset-password-page .auth-page .reset-panel .signup-prompt {
-  margin-top: 12px;
-  padding-top: 10px;
+    margin-top: 12px;
+    padding-top: 10px;
 }
 
 @media (max-width: 850px) {
-  .auth-page .auth-panel,
-  .auth-page .signup-panel {
-    height: auto;
-    max-height: none;
-    overflow: visible;
-  }
+    .auth-page .auth-panel,
+    .auth-page .signup-panel {
+        height: auto;
+        max-height: none;
+        overflow: visible;
+    }
 
-  body.signup-site .auth-page .signup-panel .auth-form {
-    gap: 7px 11px;
-  }
+    body.signup-site .auth-page .signup-panel .auth-form {
+        gap: 7px 11px;
+    }
 
-  body.signup-site .auth-page .signup-field label,
-  body.signin-site .auth-page .signin-panel .auth-form label,
-  body.reset-password-page .auth-page .reset-panel .auth-form label {
-    font-size: 11px;
-  }
+    body.signup-site .auth-page .signup-field label,
+    body.signin-site .auth-page .signin-panel .auth-form label,
+    body.reset-password-page .auth-page .reset-panel .auth-form label {
+        font-size: 11px;
+    }
 
-  body.signup-site .auth-page .signup-field input,
-  body.signin-site .auth-page .signin-panel .auth-form input,
-  body.reset-password-page .auth-page .reset-panel .auth-form input {
-    min-height: 40px;
-    font-size: 12px;
-  }
+    body.signup-site .auth-page .signup-field input,
+    body.signin-site .auth-page .signin-panel .auth-form input,
+    body.reset-password-page .auth-page .reset-panel .auth-form input {
+        min-height: 40px;
+        font-size: 12px;
+    }
 
-  body.signup-site .auth-page .signup-panel .auth-submit,
-  body.signin-site .auth-page .signin-panel .auth-submit,
-  body.reset-password-page .auth-page .reset-panel .auth-submit {
-    min-height: 42px;
-    font-size: 12px;
-  }
+    body.signup-site .auth-page .signup-panel .auth-submit,
+    body.signin-site .auth-page .signin-panel .auth-submit,
+    body.reset-password-page .auth-page .reset-panel .auth-submit {
+        min-height: 42px;
+        font-size: 12px;
+    }
 
-  body.signin-site .auth-page .signin-actions { margin-top: 10px; }
+    body.signin-site .auth-page .signin-actions {
+        margin-top: 10px;
+    }
 }
 
 @media (max-width: 520px) {
-  .auth-page .auth-panel,
-  .auth-page .signup-panel {
-    height: auto;
-    padding: 18px 19px 16px;
-  }
+    .auth-page .auth-panel,
+    .auth-page .signup-panel {
+        height: auto;
+        padding: 18px 19px 16px;
+    }
 
-  body.signup-site .auth-page .signup-panel .auth-form {
-    gap: 6px 9px;
-  }
+    body.signup-site .auth-page .signup-panel .auth-form {
+        gap: 6px 9px;
+    }
 
-  body.signup-site .auth-page .signup-field {
-    gap: 3px;
-  }
+    body.signup-site .auth-page .signup-field {
+        gap: 3px;
+    }
 
-  body.signup-site .auth-page .signup-field label,
-  body.signin-site .auth-page .signin-panel .auth-form label,
-  body.reset-password-page .auth-page .reset-panel .auth-form label {
-    font-size: 10px;
-  }
+    body.signup-site .auth-page .signup-field label,
+    body.signin-site .auth-page .signin-panel .auth-form label,
+    body.reset-password-page .auth-page .reset-panel .auth-form label {
+        font-size: 10px;
+    }
 
-  body.signup-site .auth-page .signup-field input,
-  body.signin-site .auth-page .signin-panel .auth-form input,
-  body.reset-password-page .auth-page .reset-panel .auth-form input {
-    min-height: 36px;
-    padding-inline: 9px;
-    font-size: 11px;
-  }
+    body.signup-site .auth-page .signup-field input,
+    body.signin-site .auth-page .signin-panel .auth-form input,
+    body.reset-password-page .auth-page .reset-panel .auth-form input {
+        min-height: 36px;
+        padding-inline: 9px;
+        font-size: 11px;
+    }
 
-  body.signup-site .auth-page .signup-panel h2,
-  body.signin-site .auth-page .signin-panel h2,
-  body.reset-password-page .auth-page .reset-panel h2 {
-    margin-bottom: 6px;
-    font-size: 25px;
-  }
+    body.signup-site .auth-page .signup-panel h2,
+    body.signin-site .auth-page .signin-panel h2,
+    body.reset-password-page .auth-page .reset-panel h2 {
+        margin-bottom: 6px;
+        font-size: 25px;
+    }
 
-  body.signup-site .auth-page .signup-panel .auth-intro,
-  body.reset-password-page .auth-page .reset-panel .auth-intro {
-    margin-bottom: 8px;
-    font-size: 11px;
-  }
+    body.signup-site .auth-page .signup-panel .auth-intro,
+    body.reset-password-page .auth-page .reset-panel .auth-intro {
+        margin-bottom: 8px;
+        font-size: 11px;
+    }
 
-  body.signup-site .auth-page .signup-panel .auth-submit,
-  body.signin-site .auth-page .signin-panel .auth-submit,
-  body.reset-password-page .auth-page .reset-panel .auth-submit {
-    min-height: 38px;
-    margin-top: 4px;
-    font-size: 12px;
-  }
+    body.signup-site .auth-page .signup-panel .auth-submit,
+    body.signin-site .auth-page .signin-panel .auth-submit,
+    body.reset-password-page .auth-page .reset-panel .auth-submit {
+        min-height: 38px;
+        margin-top: 4px;
+        font-size: 12px;
+    }
 
-  body.signup-site .auth-page .signup-panel > .signup-prompt,
-  body.signin-site .auth-page .signin-actions,
-  body.reset-password-page .auth-page .reset-panel .signup-prompt {
-    margin-top: 8px;
-    padding-top: 7px;
-    font-size: 10px;
-  }
+    body.signup-site .auth-page .signup-panel > .signup-prompt,
+    body.signin-site .auth-page .signin-actions,
+    body.reset-password-page .auth-page .reset-panel .signup-prompt {
+        margin-top: 8px;
+        padding-top: 7px;
+        font-size: 10px;
+    }
 
-  body.signin-site .auth-page .signin-actions .signup-button,
-  body.signup-site .auth-page .signup-panel > .signup-prompt .signup-button,
-  body.reset-password-page .auth-page .reset-panel .signup-button {
-    min-height: 28px;
-    font-size: 10px;
-  }
+    body.signin-site .auth-page .signin-actions .signup-button,
+    body.signup-site .auth-page .signup-panel > .signup-prompt .signup-button,
+    body.reset-password-page .auth-page .reset-panel .signup-button {
+        min-height: 28px;
+        font-size: 10px;
+    }
 }
 
 @media (max-height: 680px) {
-  .auth-page .auth-panel,
-  .auth-page .signup-panel {
-    height: auto;
-  }
+    .auth-page .auth-panel,
+    .auth-page .signup-panel {
+        height: auto;
+    }
 
-  body.signup-site .auth-page .signup-panel,
-  body.signin-site .auth-page .signin-panel,
-  body.reset-password-page .auth-page .reset-panel {
-    padding-block: 15px;
-  }
+    body.signup-site .auth-page .signup-panel,
+    body.signin-site .auth-page .signin-panel,
+    body.reset-password-page .auth-page .reset-panel {
+        padding-block: 15px;
+    }
 
-  body.signup-site .auth-page .signup-panel .auth-form,
-  body.signin-site .auth-page .signin-panel .auth-form,
-  body.reset-password-page .auth-page .reset-panel .auth-form {
-    gap: 5px 9px;
-  }
+    body.signup-site .auth-page .signup-panel .auth-form,
+    body.signin-site .auth-page .signin-panel .auth-form,
+    body.reset-password-page .auth-page .reset-panel .auth-form {
+        gap: 5px 9px;
+    }
 
-  body.signup-site .auth-page .signup-field input,
-  body.signin-site .auth-page .signin-panel .auth-form input,
-  body.reset-password-page .auth-page .reset-panel .auth-form input {
-    min-height: 34px;
-  }
+    body.signup-site .auth-page .signup-field input,
+    body.signin-site .auth-page .signin-panel .auth-form input,
+    body.reset-password-page .auth-page .reset-panel .auth-form input {
+        min-height: 34px;
+    }
 }

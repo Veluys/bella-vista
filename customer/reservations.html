@@ -1,39 +1,66 @@
 <!doctype html>
 <html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a0707">
-  <link rel="icon" type="image/png" href="../assets/images/favicon.png">
-  <title>Your Reservations | Bella Vista Dining</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="reservations.css?v=3">
-  <link rel="stylesheet" href="../css/site-layout.css?v=4">
-</head>
-<body class="reservations-page">
-  <header class="reservations-header">
-    <a class="reservations-brand" href="home.php#home"><img src="../assets/images/bella-vista-logo.png" alt=""><span>Bella Vista Dining</span></a>
-    <nav aria-label="Customer navigation">
-      <a href="home.php#home">Home</a>
-      <a href="home.php#about">About</a>
-      <a href="home.php#menu">Menu</a>
-      <a href="home.php#visit">Visit Us</a>
-      <a class="active" href="reservations.html">Reservation</a>
-      <a href="account.php">My Account</a>
-      <button id="reservations-logout" type="button">Logout</button>
-    </nav>
-  </header>
-  <main class="reservations-main">
-    <div class="reservations-title-row">
-      <div><h1>Your Reservations</h1><p>View your booking details and manage your reservation.</p></div>
-      <span class="reservations-count" id="reservation-count">Loading…</span>
-    </div>
-    <section class="reservation-list" id="reservation-list" aria-live="polite"></section>
-    <footer class="reservations-footer"><span>BELLA VISTA DINING</span><span>Keep your reservation reference handy.</span></footer>
-  </main>
-  <a class="book-another-overlay" href="../reservation.html">Book Another Table</a>
-  <script src="customer-reservations.js?v=6" charset="utf-8" defer></script>
-</body>
+    <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <meta name="theme-color" content="#0a0707" />
+        <link rel="icon" type="image/png" href="../assets/images/favicon.png" />
+        <title>Your Reservations | Bella Vista Dining</title>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link
+            href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap"
+            rel="stylesheet"
+        />
+        <link rel="stylesheet" href="reservations.css?v=3" />
+        <link rel="stylesheet" href="../css/site-layout.css?v=4" />
+    </head>
+    <body class="reservations-page">
+        <header class="reservations-header">
+            <a class="reservations-brand" href="home.php#home"
+                ><img src="../assets/images/bella-vista-logo.png" alt="" /><span
+                    >Bella Vista Dining</span
+                ></a
+            >
+            <nav aria-label="Customer navigation">
+                <a href="home.php#home">Home</a>
+                <a href="home.php#about">About</a>
+                <a href="home.php#menu">Menu</a>
+                <a href="home.php#visit">Visit Us</a>
+                <a class="active" href="reservations.html">Reservation</a>
+                <a href="account.php">My Account</a>
+                <button id="reservations-logout" type="button">Logout</button>
+            </nav>
+        </header>
+        <main class="reservations-main">
+            <div class="reservations-title-row">
+                <div>
+                    <h1>Your Reservations</h1>
+                    <p>
+                        View your booking details and manage your reservation.
+                    </p>
+                </div>
+                <span class="reservations-count" id="reservation-count"
+                    >Loading…</span
+                >
+            </div>
+            <section
+                class="reservation-list"
+                id="reservation-list"
+                aria-live="polite"
+            ></section>
+            <footer class="reservations-footer">
+                <span>BELLA VISTA DINING</span
+                ><span>Keep your reservation reference handy.</span>
+            </footer>
+        </main>
+        <a class="book-another-overlay" href="../reservation.html"
+            >Book Another Table</a
+        >
+        <script
+            src="customer-reservations.js?v=6"
+            charset="utf-8"
+            defer
+        ></script>
+    </body>
 </html>
