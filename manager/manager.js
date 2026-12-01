@@ -133,6 +133,57 @@
   const tableReservationEditForm = document.getElementById('table-reservation-edit-form');
   const reservationCancelDialog = document.getElementById('reservation-cancel-dialog');
   const deleteDialog = document.getElementById('delete-confirm-dialog');
+  const reportWeekInput = document.getElementById('report-week');
+
+  function sundayWeekStart(value = new Date()) {
+    const date = typeof value === 'string'
+      ? new Date(...value.split('-').map((part, index) => index === 1 ? Number(part) - 1 : Number(part)))
+      : new Date(value.getFullYear(), value.getMonth(), value.getDate());
+    date.setDate(date.getDate() - date.getDay());
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  }
+
+  function formatReportDate(value) {
+    const [year, month, day] = value.split('-').map(Number);
+    return new Date(Date.UTC(year, month - 1, day)).toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' });
+  }
+
+  async function loadWeeklyReport() {
+    if (!reportWeekInput) return;
+    const week = reportWeekInput.value || sundayWeekStart();
+    document.querySelectorAll('[data-report-range]').forEach((element) => { element.textContent = 'Loading selected week…'; });
+    try {
+      const response = await fetch(`reports.php?start=${encodeURIComponent(week)}`, { headers: { Accept: 'application/json' } });
+      const report = await response.json();
+      if (!response.ok || !report.success) throw new Error(report.error || 'Report data could not be loaded.');
+      const startYear = report.startDate.slice(0, 4);
+      const endYear = report.endDate.slice(0, 4);
+      const range = startYear === endYear
+        ? `${formatReportDate(report.startDate)}–${formatReportDate(report.endDate)}, ${endYear}`
+        : `${formatReportDate(report.startDate)}, ${startYear}–${formatReportDate(report.endDate)}, ${endYear}`;
+      document.getElementById('report-total-sales').textContent = `₱ ${Number(report.totalSales).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      document.getElementById('report-daily-average').textContent = `₱ ${Number(report.dailyAverage).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      document.getElementById('report-total-reservations').textContent = Number(report.totalReservations).toLocaleString();
+      document.getElementById('report-total-dishes').textContent = Number(report.totalDishes).toLocaleString();
+      document.querySelectorAll('[data-report-range]').forEach((element) => { element.textContent = range; });
+      const dateRange = document.querySelector('.report-date-range');
+      if (dateRange) dateRange.setAttribute('aria-label', `Report date range: ${range}`);
+    } catch (error) {
+      ['report-total-sales', 'report-daily-average', 'report-total-reservations', 'report-total-dishes'].forEach((id) => {
+        const element = document.getElementById(id);
+        if (element) element.textContent = 'Unavailable';
+      });
+      document.querySelectorAll('[data-report-range]').forEach((element) => { element.textContent = error.message; });
+    }
+  }
+  if (reportWeekInput) {
+    reportWeekInput.value = sundayWeekStart();
+    reportWeekInput.addEventListener('change', () => {
+      reportWeekInput.value = sundayWeekStart(reportWeekInput.value);
+      void loadWeeklyReport();
+    });
+    void loadWeeklyReport();
+  }
 
   let recordsCsrfToken = '';
 

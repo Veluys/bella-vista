@@ -163,14 +163,14 @@ requireRole('manager');
     <section class="manager-section manager-view reports-section" id="reports-view" role="tabpanel" aria-labelledby="reports-tab" data-manager-view="reports" hidden>
       <div class="reports-heading-row">
         <div><h2 class="manager-page-title" id="reports-title">Bella Vista Dining Reports</h2><p class="section-subtitle">Food sales, reservations, and restaurant performance.</p></div>
-        <span class="report-date-range" aria-label="Report date range: November 1 to 7, 2026"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="12" rx="2"></rect><path d="M6 3v4M14 3v4M3 9h14"></path></svg>Nov 1–7, 2026</span>
+        <label class="report-date-range" for="report-week"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="5" width="14" height="12" rx="2"></rect><path d="M6 3v4M14 3v4M3 9h14"></path></svg><span>Week of</span><input id="report-week" name="week" type="date" aria-label="Select report week; weeks run Sunday through Saturday"></label>
       </div>
 
       <div class="report-summary-grid" aria-label="Report summary">
-        <article class="report-summary-card"><span>Food sales</span><strong>₱ 25,150.00</strong><small>Nov 1–7, 2026</small></article>
-        <article class="report-summary-card"><span>Daily avg</span><strong>₱ 3,592.86</strong><small>Nov 1–7, 2026</small></article>
-        <article class="report-summary-card"><span>Fees charged</span><strong>₱ 11,400.00</strong><small>Nov 1–7, 2026</small></article>
-        <article class="report-summary-card"><span>Dishes sold</span><strong>124</strong><small>Nov 1–7, 2026</small></article>
+        <article class="report-summary-card"><span>Total sales</span><strong id="report-total-sales" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
+        <article class="report-summary-card"><span>Daily average sales</span><strong id="report-daily-average" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
+        <article class="report-summary-card"><span>Total reservations</span><strong id="report-total-reservations" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
+        <article class="report-summary-card"><span>Total dishes sold</span><strong id="report-total-dishes" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
       </div>
 
       <div class="reports-grid">
@@ -490,6 +490,6 @@ requireRole('manager');
   <script>window.MANAGER_CURRENT_ACCOUNT_ID = <?= json_encode((int)($_SESSION['account_id'] ?? 0)) ?>;</script>
   <script src="manager-mock-data.js?v=1" charset="utf-8" defer></script>
   <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="manager.js?v=64" charset="utf-8" defer></script>
+  <script src="manager.js?v=65" charset="utf-8" defer></script>
 </body>
 </html>
