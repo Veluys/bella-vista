@@ -34,19 +34,25 @@ try {
     $conn = getDB();
 
     $salesSql = "SELECT
-        COALESCE((SELECT SUM(op.paid_amount) FROM order_payment op WHERE op.pay_datetime >= ? AND op.pay_datetime < ?), 0)
-        + COALESCE((SELECT SUM(rp.paid_amount) FROM reservations_payment rp WHERE rp.pay_datetime >= ? AND rp.pay_datetime < ?), 0)
-        - COALESCE((SELECT SUM(rf.refund_amount) FROM reservations_refund rf WHERE rf.refund_datetime >= ? AND rf.refund_datetime < ?), 0)
-        AS total_sales";
+        COALESCE((SELECT SUM(op.paid_amount) FROM order_payment op WHERE op.pay_datetime >= ? AND op.pay_datetime < ?), 0) AS order_sales,
+        COALESCE((SELECT SUM(rp.paid_amount) FROM reservations_payment rp WHERE rp.pay_datetime >= ? AND rp.pay_datetime < ?), 0) AS reservation_payments,
+        COALESCE((SELECT SUM(rf.refund_amount) FROM reservations_refund rf WHERE rf.refund_datetime >= ? AND rf.refund_datetime < ?), 0) AS reservation_refunds";
     $salesStmt = $conn->prepare($salesSql);
     $salesStmt->bind_param('ssssss', $startDate, $endDate, $startDate, $endDate, $startDate, $endDate);
     $salesStmt->execute();
-    $sales = (float)($salesStmt->get_result()->fetch_assoc()['total_sales'] ?? 0);
+    $salesRow = $salesStmt->get_result()->fetch_assoc() ?? [];
+    $orderSales = (float)($salesRow['order_sales'] ?? 0);
+    $reservationPayments = (float)($salesRow['reservation_payments'] ?? 0);
+    $reservationRefunds = (float)($salesRow['reservation_refunds'] ?? 0);
+    $reservationSales = $reservationPayments - $reservationRefunds;
+    $sales = $orderSales + $reservationSales;
 
-    $reservationsStmt = $conn->prepare('SELECT COUNT(*) AS total_reservations FROM reservations WHERE reservation_date >= ? AND reservation_date < ?');
+    $reservationsStmt = $conn->prepare('SELECT COUNT(*) AS total_reservations, COALESCE(SUM(guests_num), 0) AS total_guests FROM reservations WHERE reservation_date >= ? AND reservation_date < ?');
     $reservationsStmt->bind_param('ss', $startDate, $endDate);
     $reservationsStmt->execute();
-    $reservations = (int)($reservationsStmt->get_result()->fetch_assoc()['total_reservations'] ?? 0);
+    $reservationTotals = $reservationsStmt->get_result()->fetch_assoc() ?? [];
+    $reservations = (int)($reservationTotals['total_reservations'] ?? 0);
+    $guests = (int)($reservationTotals['total_guests'] ?? 0);
 
     $dishesStmt = $conn->prepare('SELECT COALESCE(SUM(oi.quantity), 0) AS total_dishes FROM order_payment op JOIN order_items oi ON oi.order_id = op.order_id WHERE op.pay_datetime >= ? AND op.pay_datetime < ?');
     $dishesStmt->bind_param('ss', $startDate, $endDate);
@@ -74,6 +80,35 @@ try {
         if (array_key_exists($date, $dailySales)) $dailySales[$date] = round((float)$dailySalesRow['daily_sales'], 2);
     }
 
+    $reservationStatuses = [
+        'confirmed' => ['label' => 'Confirmed', 'total' => 0, 'tableTypes' => []],
+        'ongoing' => ['label' => 'Ongoing', 'total' => 0, 'tableTypes' => []],
+        'completed' => ['label' => 'Completed', 'total' => 0, 'tableTypes' => []],
+        'cancelled' => ['label' => 'Cancelled', 'total' => 0, 'tableTypes' => []],
+        'no-show' => ['label' => 'No-Show', 'total' => 0, 'tableTypes' => []],
+    ];
+    $statusBreakdownStmt = $conn->prepare("SELECT LOWER(r.status) AS reservation_status, tt.table_type_id, tt.table_type_name, COUNT(*) AS reservation_count
+        FROM reservations r
+        JOIN `tables` t ON t.table_id = r.table_id
+        JOIN table_types tt ON tt.table_type_id = t.table_type_id
+        WHERE r.reservation_date >= ? AND r.reservation_date < ?
+        GROUP BY LOWER(r.status), tt.table_type_id, tt.table_type_name
+        ORDER BY tt.table_type_id");
+    $statusBreakdownStmt->bind_param('ss', $startDate, $endDate);
+    $statusBreakdownStmt->execute();
+    $statusBreakdownResult = $statusBreakdownStmt->get_result();
+    while ($statusRow = $statusBreakdownResult->fetch_assoc()) {
+        $status = (string)$statusRow['reservation_status'];
+        if (!isset($reservationStatuses[$status])) continue;
+        $count = (int)$statusRow['reservation_count'];
+        $reservationStatuses[$status]['total'] += $count;
+        $reservationStatuses[$status]['tableTypes'][] = [
+            'id' => (int)$statusRow['table_type_id'],
+            'name' => (string)$statusRow['table_type_name'],
+            'count' => $count,
+        ];
+    }
+
     $conn->close();
     reportResponse([
         'success' => true,
@@ -82,9 +117,16 @@ try {
         'endDate' => $end->modify('-1 day')->format('Y-m-d'),
         'totalSales' => round($sales, 2),
         'dailyAverage' => round($sales / 7, 2),
+        'orderSales' => round($orderSales, 2),
+        'reservationSales' => round($reservationSales, 2),
+        'reservationPayments' => round($reservationPayments, 2),
         'totalReservations' => $reservations,
+        'totalGuests' => $guests,
+        'averageDailyReservations' => round($reservations / 7, 2),
+        'averageDailyGuests' => round($guests / 7, 2),
         'totalDishes' => $dishes,
         'dailySales' => array_map(static fn(string $date, float $amount): array => ['date' => $date, 'amount' => $amount], array_keys($dailySales), array_values($dailySales)),
+        'reservationStatusBreakdown' => array_values($reservationStatuses),
     ]);
 } catch (Throwable $error) {
     error_log('Manager report query failed: ' . $error->getMessage());

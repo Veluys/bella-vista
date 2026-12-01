@@ -194,6 +194,94 @@
     chart.setAttribute('aria-label', `Daily net sales from ${formatReportDate(values[0].date)} to ${formatReportDate(values[values.length - 1].date)}: ${values.map((entry, index) => `${formatReportDate(entry.date)} ${formatReportMoney(amounts[index])}`).join('; ')}.`);
   }
 
+  function renderReservationStatusChart(statusBreakdown) {
+    const rowsContainer = document.getElementById('reservation-status-rows');
+    const legendContainer = document.getElementById('reservation-status-legend');
+    const chart = document.getElementById('reservation-status-chart');
+    if (!rowsContainer || !legendContainer || !chart) return;
+
+    const statuses = Array.isArray(statusBreakdown) ? statusBreakdown : [];
+    const colors = ['#7b211d', '#bd7750', '#5e806e', '#d1a953', '#796b93', '#4e8191', '#ad6c8a', '#819340'];
+    const colorForType = (typeId) => colors[((Number(typeId) - 1) % colors.length + colors.length) % colors.length];
+    const maxTotal = Math.max(1, ...statuses.map((status) => Number(status.total) || 0));
+    const typesById = new Map();
+    statuses.forEach((status) => (status.tableTypes || []).forEach((type) => typesById.set(Number(type.id), type.name)));
+
+    rowsContainer.innerHTML = statuses.map((status) => {
+      const total = Number(status.total) || 0;
+      const barShare = (total / maxTotal) * 100;
+      const segments = (status.tableTypes || []).map((type) => {
+        const count = Number(type.count) || 0;
+        if (count <= 0 || total <= 0) return '';
+        const color = colorForType(type.id);
+        return `<span class="reservation-status-segment" style="--segment-share:${(count / total) * 100}%;--segment-color:${color}" title="${escapeHtml(status.label)} · ${escapeHtml(type.name)}: ${count}"></span>`;
+      }).join('');
+      return `<div class="reservation-status-row"><span class="reservation-status-name">${escapeHtml(status.label)}</span><div class="reservation-status-line"><div class="reservation-status-track" style="--bar-share:${barShare}%">${segments}</div><strong class="reservation-status-total">${total.toLocaleString()}</strong></div></div>`;
+    }).join('');
+
+    const legend = [...typesById.entries()].sort((left, right) => left[0] - right[0]);
+    legendContainer.innerHTML = legend.length
+      ? legend.map(([id, name]) => `<span class="reservation-status-legend-item"><i style="--segment-color:${colorForType(id)}"></i>${escapeHtml(name)}</span>`).join('')
+      : '<span class="reservation-status-empty">No reservations for this week.</span>';
+    chart.setAttribute('aria-label', `Reservations by status and table type: ${statuses.map((status) => `${status.label} ${status.total}; ${(status.tableTypes || []).map((type) => `${type.name} ${type.count}`).join(', ')}`).join('; ')}.`);
+  }
+
+  function renderSalesSourceChart(report) {
+    const pie = document.getElementById('sales-source-pie');
+    const legend = document.getElementById('sales-source-legend');
+    const totals = document.getElementById('sales-source-totals');
+    const note = document.getElementById('sales-source-note');
+    if (!pie || !legend || !totals || !note) return;
+
+    const netSources = [
+      { label: 'Reservations', amount: Number(report.reservationSales) || 0, gross: Number(report.reservationPayments) || 0, color: '#d1a953' },
+      { label: 'Orders', amount: Number(report.orderSales) || 0, gross: Number(report.orderSales) || 0, color: '#7b211d' },
+    ];
+    const useGross = netSources.some((source) => source.amount < 0)
+      || netSources.reduce((sum, source) => sum + source.amount, 0) <= 0;
+    const pieAmounts = netSources.map((source) => useGross ? source.gross : source.amount);
+    const pieTotal = pieAmounts.reduce((sum, amount) => sum + amount, 0);
+    const shares = pieAmounts.map((amount) => pieTotal > 0 ? amount / pieTotal : 0);
+    const cx = 160;
+    const cy = 110;
+    const radius = 94;
+    let angle = -90;
+    const sectors = netSources.map((source, index) => {
+      const share = shares[index];
+      if (share <= 0) return '';
+      let shape;
+      if (share >= 0.999999) {
+        shape = `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="${source.color}"/>`;
+      } else {
+        const endAngle = angle + share * 360;
+        const startRadians = (angle * Math.PI) / 180;
+        const endRadians = (endAngle * Math.PI) / 180;
+        const x1 = cx + radius * Math.cos(startRadians);
+        const y1 = cy + radius * Math.sin(startRadians);
+        const x2 = cx + radius * Math.cos(endRadians);
+        const y2 = cy + radius * Math.sin(endRadians);
+        const largeArc = share > 0.5 ? 1 : 0;
+        shape = `<path d="M ${cx} ${cy} L ${x1} ${y1} A ${radius} ${radius} 0 ${largeArc} 1 ${x2} ${y2} Z" fill="${source.color}"/>`;
+        angle = endAngle;
+      }
+      const label = `${(share * 100).toFixed(1)}%`;
+      const labelAngle = (angle - (share >= 0.999999 ? 180 : (share * 360) / 2)) * Math.PI / 180;
+      const labelX = cx + radius * 0.58 * Math.cos(labelAngle);
+      const labelY = cy + radius * 0.58 * Math.sin(labelAngle) + 5;
+      const labelClass = index === 0 ? 'sales-source-percent-reservations' : 'sales-source-percent-orders';
+      const percentLabel = share >= 0.08
+        ? `<text class="sales-source-percent ${labelClass}" x="${labelX}" y="${labelY}" text-anchor="middle">${label}</text>`
+        : '';
+      return `${shape}${percentLabel}`;
+    }).join('');
+
+    pie.innerHTML = `<svg viewBox="0 0 320 220" aria-hidden="true">${pieTotal > 0 ? sectors : `<circle cx="${cx}" cy="${cy}" r="${radius}" fill="#efe5d6"/>`}</svg>`;
+    pie.setAttribute('aria-label', `Sales distribution: Reservations ${ (shares[0] * 100).toFixed(1) } percent, Orders ${ (shares[1] * 100).toFixed(1) } percent${useGross ? ', based on gross payments before refunds' : ', based on net sales'}.`);
+    legend.innerHTML = netSources.map((source, index) => `<span class="sales-source-legend-item"><i style="--source-color:${source.color}"></i><span>${source.label}</span><strong>${(shares[index] * 100).toFixed(1)}%</strong></span>`).join('');
+    totals.innerHTML = netSources.map((source) => `<div class="sales-source-total"><span>${source.label}</span><strong>${formatReportMoney(source.amount)}</strong></div>`).join('');
+    note.textContent = useGross ? 'Pie shares use gross payments; totals below include refunds.' : 'Pie shares and totals are net of refunds.';
+  }
+
   async function loadWeeklyReport() {
     if (!reportWeekInput) return;
     const week = reportWeekInput.value || sundayWeekStart();
@@ -209,21 +297,32 @@
         : `${formatReportDate(report.startDate)}, ${startYear}–${formatReportDate(report.endDate)}, ${endYear}`;
       document.getElementById('daily-sales-range').textContent = range;
       renderDailySalesChart(report.dailySales);
+      renderReservationStatusChart(report.reservationStatusBreakdown);
+      renderSalesSourceChart(report);
       document.getElementById('report-total-sales').textContent = formatReportMoney(report.totalSales);
       document.getElementById('report-daily-average').textContent = formatReportMoney(report.dailyAverage);
       document.getElementById('report-total-reservations').textContent = Number(report.totalReservations).toLocaleString();
       document.getElementById('report-total-dishes').textContent = Number(report.totalDishes).toLocaleString();
+      document.getElementById('report-reservation-count').textContent = Number(report.totalReservations).toLocaleString();
+      document.getElementById('report-guest-count').textContent = Number(report.totalGuests).toLocaleString();
+      const averageFormat = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
+      document.getElementById('report-average-reservations').textContent = Number(report.averageDailyReservations).toLocaleString(undefined, averageFormat);
+      document.getElementById('report-average-guests').textContent = Number(report.averageDailyGuests).toLocaleString(undefined, averageFormat);
       document.querySelectorAll('[data-report-range]').forEach((element) => { element.textContent = range; });
       const dateRange = document.querySelector('.report-date-range');
       if (dateRange) dateRange.setAttribute('aria-label', `Report date range: ${range}`);
     } catch (error) {
-      ['report-total-sales', 'report-daily-average', 'report-total-reservations', 'report-total-dishes'].forEach((id) => {
+      ['report-total-sales', 'report-daily-average', 'report-total-reservations', 'report-total-dishes', 'report-reservation-count', 'report-guest-count', 'report-average-reservations', 'report-average-guests'].forEach((id) => {
         const element = document.getElementById(id);
         if (element) element.textContent = 'Unavailable';
       });
       document.querySelectorAll('[data-report-range]').forEach((element) => { element.textContent = error.message; });
       const chart = document.getElementById('sales-line-chart');
       if (chart) chart.textContent = error.message;
+      const reservationChart = document.getElementById('reservation-status-rows');
+      if (reservationChart) reservationChart.textContent = error.message;
+      const salesSourcePanel = document.getElementById('sales-source-panel');
+      if (salesSourcePanel) salesSourcePanel.textContent = error.message;
     }
   }
   if (reportWeekInput) {
