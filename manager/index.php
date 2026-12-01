@@ -14,7 +14,7 @@ requireRole('manager');
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/site-layout.css?v=4">
-  <link rel="stylesheet" href="manager.css?v=92">
+  <link rel="stylesheet" href="manager.css?v=94">
 </head>
 <body class="manager-page">
   <header class="manager-header">
@@ -208,9 +208,14 @@ requireRole('manager');
         </article>
 
         <article class="report-panel category-sales-panel">
-          <header class="report-panel-heading"><div><h3>Food sales by category</h3><p>Nov 1–7, 2026</p></div><span class="report-tag">3 categories</span></header>
-          <div class="category-bars"><div><span>Main Course</span><i><b style="--category-width:100%"></b></i><strong>10,040</strong></div><div><span>Appetizer</span><i><b style="--category-width:71%"></b></i><strong>7,110</strong></div><div><span>Dessert &amp; Drinks</span><i><b style="--category-width:80%"></b></i><strong>8,000</strong></div></div>
-          <dl class="report-stat-list category-summary"><div><dt>Total dishes</dt><dd>124</dd></div><div><dt>Avg dish price</dt><dd>₱ 202.82</dd></div><div><dt>Top category</dt><dd>Category 1</dd></div></dl>
+          <header class="report-panel-heading"><div><h3>Food sales by menu type</h3><p data-report-range>Selected week</p></div><span class="report-tag" id="menu-type-sales-count">Menu types</span></header>
+          <div class="menu-type-sales-chart" id="menu-type-sales-chart" role="img" aria-label="Food sales by menu type for the selected week"></div>
+          <div class="menu-type-metrics-grid" id="menu-type-metrics-grid">
+            <article class="menu-type-metric-card"><small>Average daily dishes sold</small><strong id="report-average-dishes">Loading…</strong></article>
+            <article class="menu-type-metric-card"><small>Average daily unique dishes sold</small><strong id="report-average-unique-dishes">Loading…</strong></article>
+            <article class="menu-type-metric-card"><small>Dishes per guest</small><strong id="report-dishes-per-guest">Loading…</strong></article>
+            <article class="menu-type-metric-card"><small>Dishes per reservation</small><strong id="report-dishes-per-reservation">Loading…</strong></article>
+          </div>
         </article>
 
         <article class="report-panel top-dishes-panel">
@@ -494,6 +499,6 @@ requireRole('manager');
   <script>window.MANAGER_CURRENT_ACCOUNT_ID = <?= json_encode((int)($_SESSION['account_id'] ?? 0)) ?>;</script>
   <script src="manager-mock-data.js?v=1" charset="utf-8" defer></script>
   <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="manager.js?v=67" charset="utf-8" defer></script>
+  <script src="manager.js?v=68" charset="utf-8" defer></script>
 </body>
 </html>

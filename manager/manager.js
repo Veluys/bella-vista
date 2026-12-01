@@ -134,6 +134,7 @@
   const reservationCancelDialog = document.getElementById('reservation-cancel-dialog');
   const deleteDialog = document.getElementById('delete-confirm-dialog');
   const reportWeekInput = document.getElementById('report-week');
+  let menuTypeSalesResizeObserver = null;
 
   function sundayWeekStart(value = new Date()) {
     const date = typeof value === 'string'
@@ -282,6 +283,49 @@
     note.textContent = useGross ? 'Pie shares use gross payments; totals below include refunds.' : 'Pie shares and totals are net of refunds.';
   }
 
+  function renderMenuTypeSalesChart(salesByMenuType) {
+    const chart = document.getElementById('menu-type-sales-chart');
+    const countTag = document.getElementById('menu-type-sales-count');
+    if (!chart) return;
+    const types = Array.isArray(salesByMenuType) ? salesByMenuType : [];
+    if (menuTypeSalesResizeObserver) {
+      menuTypeSalesResizeObserver.disconnect();
+      menuTypeSalesResizeObserver = null;
+    }
+    if (countTag) countTag.textContent = `${types.length} menu type${types.length === 1 ? '' : 's'}`;
+    if (types.length === 0) {
+      chart.textContent = 'No menu types are available.';
+      return;
+    }
+
+    const maxSales = Math.max(...types.map((type) => Number(type.totalSales) || 0), 0);
+    const rows = types.map((type) => {
+      const sales = Number(type.totalSales) || 0;
+      const share = maxSales > 0 ? sales / maxSales : 0;
+      return `<div class="menu-type-sales-row" data-share="${share}"><span class="menu-type-sales-name">${escapeHtml(type.name)}</span><div class="menu-type-sales-measure"><span class="menu-type-sales-track"><span class="menu-type-sales-fill"></span></span><strong class="menu-type-sales-value">${escapeHtml(formatReportMoney(sales))}</strong></div></div>`;
+    }).join('');
+    chart.innerHTML = `<div class="menu-type-sales-rows">${rows}</div>`;
+    const positionBarsAndValues = () => {
+      chart.querySelectorAll('.menu-type-sales-row').forEach((row) => {
+        const measure = row.querySelector('.menu-type-sales-measure');
+        const track = row.querySelector('.menu-type-sales-track');
+        const fill = row.querySelector('.menu-type-sales-fill');
+        const value = row.querySelector('.menu-type-sales-value');
+        const availableWidth = Math.max(0, measure.clientWidth - value.offsetWidth - 10);
+        const barWidth = availableWidth * (Number(row.dataset.share) || 0);
+        track.style.width = `${availableWidth}px`;
+        fill.style.width = `${barWidth}px`;
+        value.style.left = `${Math.max(0, Math.min(barWidth + 8, measure.clientWidth - value.offsetWidth))}px`;
+      });
+    };
+    if (typeof ResizeObserver !== 'undefined') {
+      menuTypeSalesResizeObserver = new ResizeObserver(positionBarsAndValues);
+      menuTypeSalesResizeObserver.observe(chart);
+    }
+    requestAnimationFrame(positionBarsAndValues);
+    chart.setAttribute('aria-label', `Food sales by menu type: ${types.map((type) => `${type.name} ${formatReportMoney(type.totalSales)}`).join('; ')}.`);
+  }
+
   async function loadWeeklyReport() {
     if (!reportWeekInput) return;
     const week = reportWeekInput.value || sundayWeekStart();
@@ -297,6 +341,7 @@
         : `${formatReportDate(report.startDate)}, ${startYear}–${formatReportDate(report.endDate)}, ${endYear}`;
       document.getElementById('daily-sales-range').textContent = range;
       renderDailySalesChart(report.dailySales);
+      renderMenuTypeSalesChart(report.salesByMenuType);
       renderReservationStatusChart(report.reservationStatusBreakdown);
       renderSalesSourceChart(report);
       document.getElementById('report-total-sales').textContent = formatReportMoney(report.totalSales);
@@ -308,11 +353,15 @@
       const averageFormat = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
       document.getElementById('report-average-reservations').textContent = Number(report.averageDailyReservations).toLocaleString(undefined, averageFormat);
       document.getElementById('report-average-guests').textContent = Number(report.averageDailyGuests).toLocaleString(undefined, averageFormat);
+      document.getElementById('report-average-dishes').textContent = Number(report.averageDailyDishes).toLocaleString(undefined, averageFormat);
+      document.getElementById('report-average-unique-dishes').textContent = Number(report.averageDailyUniqueDishes).toLocaleString(undefined, averageFormat);
+      document.getElementById('report-dishes-per-guest').textContent = Number(report.dishesPerGuest).toLocaleString(undefined, averageFormat);
+      document.getElementById('report-dishes-per-reservation').textContent = Number(report.dishesPerReservation).toLocaleString(undefined, averageFormat);
       document.querySelectorAll('[data-report-range]').forEach((element) => { element.textContent = range; });
       const dateRange = document.querySelector('.report-date-range');
       if (dateRange) dateRange.setAttribute('aria-label', `Report date range: ${range}`);
     } catch (error) {
-      ['report-total-sales', 'report-daily-average', 'report-total-reservations', 'report-total-dishes', 'report-reservation-count', 'report-guest-count', 'report-average-reservations', 'report-average-guests'].forEach((id) => {
+      ['report-total-sales', 'report-daily-average', 'report-total-reservations', 'report-total-dishes', 'report-reservation-count', 'report-guest-count', 'report-average-reservations', 'report-average-guests', 'report-average-dishes', 'report-average-unique-dishes', 'report-dishes-per-guest', 'report-dishes-per-reservation'].forEach((id) => {
         const element = document.getElementById(id);
         if (element) element.textContent = 'Unavailable';
       });
@@ -323,6 +372,8 @@
       if (reservationChart) reservationChart.textContent = error.message;
       const salesSourcePanel = document.getElementById('sales-source-panel');
       if (salesSourcePanel) salesSourcePanel.textContent = error.message;
+      const menuTypeChart = document.getElementById('menu-type-sales-chart');
+      if (menuTypeChart) menuTypeChart.textContent = error.message;
     }
   }
   if (reportWeekInput) {
