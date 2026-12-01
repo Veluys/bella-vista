@@ -152,6 +152,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </section>
   </main>
   <script src="js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="js/signup.js?v=5" charset="utf-8" defer></script>
+  <script src="js/signup.js?v=6" charset="utf-8" defer></script>
 </body>
 </html>

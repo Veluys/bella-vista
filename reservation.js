@@ -1,5 +1,14 @@
 (() => {
     "use strict";
+    const lifecycleEndpoint = new URL(
+        "reservation-lifecycle-refresh.php",
+        document.currentScript.src,
+    );
+    fetch(lifecycleEndpoint, {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+    }).catch(() => {});
     const $ = (selector, root = document) => root.querySelector(selector);
     const panel = $("#step-panel");
     const state = {
@@ -406,16 +415,16 @@
         $("#summary-fee").textContent = state.table
             ? money(state.table.fee)
             : "—";
-        const paymentOptionLabel =
-            state.paymentOption === "downpayment"
-                ? "30% Down Payment"
-                : state.paymentOption === "full"
-                  ? "Full Payment"
-                  : "";
-        $("#summary-payment").textContent =
-            paymentOptionLabel || "Choose payment option";
         const standard =
             state.table && state.table.type.toLowerCase() === "standard";
+        const paymentOptionLabel = standard
+            ? "No payment required"
+            : state.paymentOption === "downpayment"
+              ? "30% Down Payment"
+              : state.paymentOption === "full"
+                ? "Full Payment"
+                : "Choose payment option";
+        $("#summary-payment").textContent = paymentOptionLabel;
         if (state.step === 5 && standard) {
             $("#summary-note").textContent =
                 `Standard tables have a ₱1,000 minimum food bill. Current preorder difference: ${money(Math.max(0, 1000 - subtotal()))}.`;
@@ -436,7 +445,8 @@
             state.email.trim() &&
             state.phone.trim() &&
             state.policyAccepted;
-        $("#reserve-button").disabled = !ready || !state.paymentOption;
+        $("#reserve-button").disabled =
+            !ready || (!standard && !state.paymentOption);
     }
     function endTime(start) {
         const [hour] = start.split(":").map(Number);
@@ -572,6 +582,10 @@
                     };
                     state.tableId = selected.id;
                 }
+                state.paymentOption =
+                    state.table?.type.toLowerCase() === "standard"
+                        ? "full"
+                        : "";
                 renderTableResults(availableTypes);
                 updateSummary();
             }),
@@ -812,6 +826,8 @@
     }
     function renderPayment() {
         const fee = state.table?.fee || 0;
+        const standard =
+            state.table && state.table.type.toLowerCase() === "standard";
         const paymentTotal = editMode ? paymentDue() : paymentAmount();
         const previouslyPaid = editMode
             ? Number(previousReservation?.paidAmount) || 0
@@ -824,9 +840,9 @@
               )
             : 0;
         const orderLines = pickedItems();
-        return `${stepHeader("Reservation Fee", editMode ? "Review the updated bill and any payment difference." : "Choose downpayment or full payment.")}
-      ${editMode ? `<div class="payment-section-label">Updated Reservation Bill</div><p class="payment-edit-note">Your previous payment is applied to the updated bill.</p>` : `<div class="payment-section-label">Payment Option</div><div class="payment-grid payment-option-grid"><label class="payment-choice"><input type="radio" name="payment-option" value="downpayment" ${state.paymentOption === "downpayment" ? "checked" : ""}><span><strong>30% Down Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount("downpayment"))}</b></label><label class="payment-choice"><input type="radio" name="payment-option" value="full" ${state.paymentOption === "full" ? "checked" : ""}><span><strong>Full Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount("full"))}</b></label></div>`}
-      <div class="payment-calculation"><div><span>Reservation fee</span><b>${money(fee)}</b></div>${orderLines.length ? orderLines.map(({ item, quantity }) => `<div class="payment-item-line"><span>${safe(item.name)} × ${quantity}</span><b>${money(item.price * quantity)}</b></div>`).join("") : "<div><span>Pre-order</span><b>None</b></div>"}<div><span>Pre-order total (billed separately)</span><b>${money(subtotal())}</b></div>${editMode ? `<div><span>Previously paid</span><b>${money(previouslyPaid)}</b></div>` : ""}<div class="payment-total-row"><span>${editMode ? "Payment due now" : state.paymentOption === "downpayment" ? "30% downpayment amount" : "Full payment amount"}</span><b>${money(paymentTotal)}</b></div>${refundEstimate > 0 ? `<div class="payment-refund-row"><span>Refund if updated</span><b>${money(refundEstimate)}</b></div>` : ""}</div>
+        return `${stepHeader("Reservation Fee", editMode ? "Review the updated bill and any payment difference." : standard ? "Standard tables have no reservation fee, so no payment choice is needed." : "Choose downpayment or full payment.")}
+      ${editMode ? `<div class="payment-section-label">Updated Reservation Bill</div><p class="payment-edit-note">Your previous payment is applied to the updated bill.</p>` : standard ? `<div class="payment-section-label">No reservation fee is due</div>` : `<div class="payment-section-label">Payment Option</div><div class="payment-grid payment-option-grid"><label class="payment-choice"><input type="radio" name="payment-option" value="downpayment" ${state.paymentOption === "downpayment" ? "checked" : ""}><span><strong>30% Down Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount("downpayment"))}</b></label><label class="payment-choice"><input type="radio" name="payment-option" value="full" ${state.paymentOption === "full" ? "checked" : ""}><span><strong>Full Payment</strong></span><b class="payment-choice-amount">${money(paymentAmount("full"))}</b></label></div>`}
+      <div class="payment-calculation"><div><span>Reservation fee</span><b>${money(fee)}</b></div>${orderLines.length ? orderLines.map(({ item, quantity }) => `<div class="payment-item-line"><span>${safe(item.name)} × ${quantity}</span><b>${money(item.price * quantity)}</b></div>`).join("") : "<div><span>Pre-order</span><b>None</b></div>"}<div><span>Pre-order total (billed separately)</span><b>${money(subtotal())}</b></div>${editMode ? `<div><span>Previously paid</span><b>${money(previouslyPaid)}</b></div>` : ""}<div class="payment-total-row"><span>${editMode ? "Payment due now" : standard ? "Reservation fee due" : state.paymentOption === "downpayment" ? "30% downpayment amount" : "Full payment amount"}</span><b>${money(paymentTotal)}</b></div>${refundEstimate > 0 ? `<div class="payment-refund-row"><span>Refund if updated</span><b>${money(refundEstimate)}</b></div>` : ""}</div>
       <div class="action-row"><button type="button" class="step-action" data-back>Back</button><span></span></div>`;
     }
     function renderConfirmation(reservation) {
@@ -861,6 +877,8 @@
             isAccountCustomer && accountLastName
                 ? `Thank you for reserving, ${safe(accountLastName)}.`
                 : "Thank you for reserving.";
+        const standard =
+            String(reservation.tableType || "").toLowerCase() === "standard";
         const paymentOptionLabel =
             reservation.paymentOption === "downpayment"
                 ? "30% Down Payment"
@@ -873,13 +891,13 @@
         panel.innerHTML = `<div class="confirmation-page">
       <section class="confirmation-banner"><span>${editMode ? "RESERVATION UPDATED." : "TABLE CONFIRMED."}</span><h2>${editMode ? "Your reservation has been updated." : thankYou}</h2><p>Keep this reference for proof of reservation.</p></section>
       <section class="confirmation-receipt" aria-label="Reservation details">
-        <div class="confirmation-receipt-head"><div><span>Reservation Reference Code:</span><strong>${safe(reference)}</strong></div><div class="confirmation-paid"><span>${editMode ? "Payment Due Now:" : "Paid Today:"}</span><strong>${money(reservation.paymentAmount)}</strong></div></div>
+        <div class="confirmation-receipt-head"><div><span>Reservation Reference Code:</span><strong>${safe(reference)}</strong></div><div class="confirmation-paid"><span>${standard ? "Reservation Fee:" : editMode ? "Payment Due Now:" : "Paid Today:"}</span><strong>${money(reservation.paymentAmount)}</strong></div></div>
         <div class="confirmation-details">
           <div><span>Date</span><strong>${safe(prettyDate(reservation.date))}</strong></div>
           <div><span>Time</span><strong>${safe(timeLabel(reservation.start))} – ${safe(timeLabel(reservation.end))}</strong></div>
           <div><span>Table</span><strong>${safe(reservation.tableLabel || `${reservation.tableType} ${reservation.table}`)}</strong></div>
           <div><span>Guests</span><strong>${reservation.guests} ${reservation.guests === 1 ? "person" : "persons"}</strong></div>
-          <div><span>Payment Option</span><strong>${safe(paymentOptionLabel)}</strong></div>
+          ${standard ? "" : `<div><span>Payment Option</span><strong>${safe(paymentOptionLabel)}</strong></div>`}
           ${Number(reservation.refundAmount) > 0 ? `<div><span>Refund Recorded</span><strong>${money(reservation.refundAmount)}</strong></div>` : ""}
           <div class="confirmation-preorder"><span>Pre-Order</span><strong>${preorder}</strong></div>
         </div>
@@ -970,7 +988,13 @@
             context.textAlign = "right";
             context.fillStyle = "#806f5d";
             context.font = "11px Arial";
-            context.fillText("Paid Today:", 952, 112);
+            context.fillText(
+                String(receipt.tableType || "").toLowerCase() === "standard"
+                    ? "Reservation fee:"
+                    : "Paid Today:",
+                952,
+                112,
+            );
             context.fillStyle = "#960008";
             context.font = "600 24px Arial";
             context.fillText(money(receipt.paymentAmount), 952, 145);
@@ -996,15 +1020,19 @@
                 510,
                 252,
             );
-            drawReceiptField(
-                context,
-                "Payment option",
-                receipt.paymentOption === "downpayment"
-                    ? "30% Down Payment"
-                    : "Full Payment",
-                48,
-                306,
-            );
+            if (
+                String(receipt.tableType || "").toLowerCase() !== "standard"
+            ) {
+                drawReceiptField(
+                    context,
+                    "Payment option",
+                    receipt.paymentOption === "downpayment"
+                        ? "30% Down Payment"
+                        : "Full Payment",
+                    48,
+                    306,
+                );
+            }
             context.fillStyle = "#806f5d";
             context.font = "11px Arial";
             context.fillText("Pre-Order", 48, 360);

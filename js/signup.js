@@ -1,3 +1,13 @@
+const lifecycleEndpoint = new URL(
+    "../reservation-lifecycle-refresh.php",
+    document.currentScript.src,
+);
+fetch(lifecycleEndpoint, {
+    method: "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+}).catch(() => {});
+
 const signUpForm = document.querySelector("#signup-form");
 const passwordInput = document.querySelector("#signup-password");
 const confirmPasswordInput = document.querySelector("#confirm-password");

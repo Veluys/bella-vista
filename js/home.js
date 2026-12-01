@@ -1,4 +1,14 @@
 (() => {
+    const lifecycleEndpoint = new URL(
+        "../reservation-lifecycle-refresh.php",
+        document.currentScript.src,
+    );
+    fetch(lifecycleEndpoint, {
+        method: "POST",
+        credentials: "same-origin",
+        cache: "no-store",
+    }).catch(() => {});
+
     const aboutLink = document.querySelector('.navigation a[href="#about"]');
     const aboutSection = document.querySelector("#about");
     let scrollAnimationFrame = 0;

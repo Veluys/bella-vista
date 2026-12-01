@@ -158,7 +158,7 @@ if (empty($_SESSION['inquiry_csrf'])) {
       <address><a href="tel:09123456789">0912 345 6789</a><a href="mailto:bellavista@gmail.com">bellavista@gmail.com</a><span>@bella_vista</span></address>
     </footer>
   </main>
-  <script src="../js/home.js?v=10" charset="utf-8" defer></script>
+  <script src="../js/home.js?v=11" charset="utf-8" defer></script>
   <script src="../js/menu-overlay.js?v=5" charset="utf-8" defer></script>
   <script src="customer-auth.js?v=1" charset="utf-8" defer></script>
   <script src="inquiry.js?v=1" charset="utf-8" defer></script>
