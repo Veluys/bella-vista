@@ -143,6 +143,30 @@ try {
         ];
     }
 
+    $topDishesStmt = $conn->prepare("SELECT mi.menu_item_id AS id, mi.item_name AS name, mt.menu_type_name AS menu_type,
+        SUM(oi.quantity * oi.price) AS revenue, SUM(oi.quantity) AS quantity_sold
+        FROM order_payment op
+        JOIN order_items oi ON oi.order_id = op.order_id
+        JOIN menu_items mi ON mi.menu_item_id = oi.menu_item_id
+        JOIN menu_types mt ON mt.menu_type_id = mi.menu_type_id
+        WHERE op.pay_datetime >= ? AND op.pay_datetime < ?
+        GROUP BY mi.menu_item_id, mi.item_name, mt.menu_type_id, mt.menu_type_name
+        ORDER BY revenue DESC, quantity_sold DESC, mi.item_name
+        LIMIT 5");
+    $topDishesStmt->bind_param('ss', $startDate, $endDate);
+    $topDishesStmt->execute();
+    $topDishes = [];
+    $topDishesResult = $topDishesStmt->get_result();
+    while ($dishRow = $topDishesResult->fetch_assoc()) {
+        $topDishes[] = [
+            'id' => (int)$dishRow['id'],
+            'name' => (string)$dishRow['name'],
+            'menuType' => (string)$dishRow['menu_type'],
+            'revenue' => round((float)$dishRow['revenue'], 2),
+            'quantitySold' => (int)$dishRow['quantity_sold'],
+        ];
+    }
+
     $averageDailyDishes = $dishes / 7;
     $averageDailyUniqueDishes = $totalDailyUniqueDishes / 7;
     $dishesPerGuest = $guests > 0 ? $dishes / $guests : 0;
@@ -171,6 +195,7 @@ try {
         'dailySales' => array_map(static fn(string $date, float $amount): array => ['date' => $date, 'amount' => $amount], array_keys($dailySales), array_values($dailySales)),
         'reservationStatusBreakdown' => array_values($reservationStatuses),
         'salesByMenuType' => $menuTypeSales,
+        'topDishes' => $topDishes,
     ]);
 } catch (Throwable $error) {
     error_log('Manager report query failed: ' . $error->getMessage());

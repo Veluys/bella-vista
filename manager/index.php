@@ -14,7 +14,7 @@ requireRole('manager');
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/site-layout.css?v=4">
-  <link rel="stylesheet" href="manager.css?v=94">
+  <link rel="stylesheet" href="manager.css?v=95">
 </head>
 <body class="manager-page">
   <header class="manager-header">
@@ -219,8 +219,8 @@ requireRole('manager');
         </article>
 
         <article class="report-panel top-dishes-panel">
-          <header class="report-panel-heading"><h3>Top dishes by revenue</h3><small>Nov 1–7</small></header>
-          <ol class="top-dish-list"><li><div><strong>Beef Kare-Kare</strong><b>₱ 3,800.00</b></div><small>Category 1 <span>10 sold</span></small></li><li><div><strong>Fresh Fruit Shakes</strong><b>₱ 3,600.00</b></div><small>Category 3 <span>20 sold</span></small></li><li><div><strong>Crispy Pata</strong><b>₱ 3,360.00</b></div><small>Category 1 <span>12 sold</span></small></li><li><div><strong>Grilled Salmon</strong><b>₱ 2,880.00</b></div><small>Category 1 <span>9 sold</span></small></li><li><div><strong>Mushroom Soup</strong><b>₱ 2,750.00</b></div><small>Category 2 <span>11 sold</span></small></li></ol>
+          <header class="report-panel-heading"><div><h3>Top 5 dishes by revenue</h3><small data-report-range>Selected week</small></div></header>
+          <ol class="top-dish-list" id="top-dish-list" aria-label="Top five dishes by revenue"></ol>
         </article>
 
         <article class="report-panel related-metrics-panel">
@@ -499,6 +499,6 @@ requireRole('manager');
   <script>window.MANAGER_CURRENT_ACCOUNT_ID = <?= json_encode((int)($_SESSION['account_id'] ?? 0)) ?>;</script>
   <script src="manager-mock-data.js?v=1" charset="utf-8" defer></script>
   <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="manager.js?v=68" charset="utf-8" defer></script>
+  <script src="manager.js?v=69" charset="utf-8" defer></script>
 </body>
 </html>

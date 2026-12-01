@@ -326,6 +326,15 @@
     chart.setAttribute('aria-label', `Food sales by menu type: ${types.map((type) => `${type.name} ${formatReportMoney(type.totalSales)}`).join('; ')}.`);
   }
 
+  function renderTopDishes(dishes) {
+    const list = document.getElementById('top-dish-list');
+    if (!list) return;
+    const topDishes = Array.isArray(dishes) ? dishes : [];
+    list.innerHTML = topDishes.length
+      ? topDishes.map((dish) => `<li><div><strong>${escapeHtml(dish.name)}</strong><b>${escapeHtml(formatReportMoney(dish.revenue))}</b></div><small><span>${escapeHtml(dish.menuType)}</span><span>${Number(dish.quantitySold).toLocaleString()} sold</span></small></li>`).join('')
+      : '<li class="top-dishes-empty">No paid dish sales for this week.</li>';
+  }
+
   async function loadWeeklyReport() {
     if (!reportWeekInput) return;
     const week = reportWeekInput.value || sundayWeekStart();
@@ -342,6 +351,7 @@
       document.getElementById('daily-sales-range').textContent = range;
       renderDailySalesChart(report.dailySales);
       renderMenuTypeSalesChart(report.salesByMenuType);
+      renderTopDishes(report.topDishes);
       renderReservationStatusChart(report.reservationStatusBreakdown);
       renderSalesSourceChart(report);
       document.getElementById('report-total-sales').textContent = formatReportMoney(report.totalSales);
@@ -374,6 +384,8 @@
       if (salesSourcePanel) salesSourcePanel.textContent = error.message;
       const menuTypeChart = document.getElementById('menu-type-sales-chart');
       if (menuTypeChart) menuTypeChart.textContent = error.message;
+      const topDishList = document.getElementById('top-dish-list');
+      if (topDishList) topDishList.textContent = error.message;
     }
   }
   if (reportWeekInput) {
