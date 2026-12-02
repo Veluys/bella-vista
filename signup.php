@@ -3,15 +3,18 @@ require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/signup-mailer.php';
 
 $error = '';
-if (isset($_GET['cancel'])) {
-    unset($_SESSION['pending_signup']);
-    redirect('signup.php');
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cancel_signup') {
+    if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        $error = 'Your session expired. Please refresh the page and try again.';
+    } else {
+        unset($_SESSION['pending_signup']);
+        redirect('signup.php');
+    }
 }
-if (isset($_GET['otp']) && $_GET['otp'] === 'expired') {
-    unset($_SESSION['pending_signup']);
-    $error = 'Your verification code expired. Please sign up again.';
+if (isset($_SESSION['signup_notice'])) {
+    $error = (string)$_SESSION['signup_notice'];
+    unset($_SESSION['signup_notice']);
 }
-
 $pendingSignup = $_SESSION['pending_signup'] ?? null;
 if (is_array($pendingSignup) && (int)($pendingSignup['expires_at'] ?? 0) <= time()) {
     unset($_SESSION['pending_signup']);
@@ -22,11 +25,13 @@ if (is_array($pendingSignup) && (int)($pendingSignup['expires_at'] ?? 0) <= time
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verify_otp') {
     $pendingSignup = $_SESSION['pending_signup'] ?? null;
     if (!is_array($pendingSignup)) {
+        $_SESSION['signup_notice'] = 'Your verification code expired. Please sign up again.';
         redirect('signup.php');
     }
     if ((int)($pendingSignup['expires_at'] ?? 0) <= time()) {
         unset($_SESSION['pending_signup']);
-        redirect('signup.php?otp=expired');
+        $_SESSION['signup_notice'] = 'Your verification code expired. Please sign up again.';
+        redirect('signup.php');
     }
     $otp = trim((string)($_POST['otp'] ?? ''));
     if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
@@ -56,7 +61,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verif
             $conn->close();
             unset($_SESSION['pending_signup']);
             session_regenerate_id(true);
-            redirect('signin.php?registered=1');
+            $_SESSION['auth_notice'] = 'Your account was created. Please sign in.';
+            redirect('signin.php');
         } catch (DomainException $exception) {
             $conn->close();
             unset($_SESSION['pending_signup']);
@@ -200,9 +206,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verif
         <button class="auth-submit" type="submit">Verify email and create account</button>
         <p class="form-message" id="signup-message" aria-live="polite"><?= h($error) ?></p>
       </form>
-      <div class="signup-prompt account-prompt">
-        <a class="signup-button" href="signup.php?cancel=1">Back to sign up</a>
-      </div>
+      <form class="signup-prompt account-prompt" method="post">
+        <input type="hidden" name="action" value="cancel_signup">
+        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+        <button class="signup-button" type="submit">Back to sign up</button>
+      </form>
       <?php else: ?>
       <form class="auth-form" id="signup-form" method="post">
         <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
@@ -264,7 +272,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verif
   </main>
   <script src="js/form-validation.js?v=2" charset="utf-8" defer></script>
   <?php if (is_array($pendingSignup)): ?>
-  <script src="js/signup-otp.js?v=1" charset="utf-8" defer></script>
+  <script src="js/signup-otp.js?v=2" charset="utf-8" defer></script>
   <?php else: ?>
   <script src="js/signup.js?v=6" charset="utf-8" defer></script>
   <?php endif; ?>

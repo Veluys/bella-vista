@@ -11,7 +11,7 @@ if (countdown && timeLeft) {
         timeLeft.textContent = `${minutes}:${seconds}`;
 
         if (remainingSeconds === 0) {
-            window.location.replace("signup.php?otp=expired");
+            window.location.replace("signup.php");
         }
     };
 

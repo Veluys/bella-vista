@@ -1,7 +1,8 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 
-$error = isset($_GET['registered']) ? 'Your account was created. Please sign in.' : '';
+$error = (string)($_SESSION['auth_notice'] ?? '');
+unset($_SESSION['auth_notice']);
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $identifier = trim((string)($_POST['email'] ?? ''));
     $password = (string)($_POST['password'] ?? '');

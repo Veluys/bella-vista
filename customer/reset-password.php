@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/signup-mailer.php';
 
 if (empty($_SESSION['password_reset_csrf'])) {
     $_SESSION['password_reset_csrf'] = bin2hex(random_bytes(32));
@@ -7,7 +8,64 @@ if (empty($_SESSION['password_reset_csrf'])) {
 
 $message = '';
 $error = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+$pendingReset = $_SESSION['pending_password_reset'] ?? null;
+if (is_array($pendingReset) && (int)($pendingReset['expires_at'] ?? 0) <= time()) {
+    unset($_SESSION['pending_password_reset']);
+    $_SESSION['auth_notice'] = 'Your verification code expired. Your password was not changed.';
+    redirect('../signin.php');
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cancel_reset') {
+    if (!hash_equals($_SESSION['password_reset_csrf'], (string)($_POST['csrf_token'] ?? ''))) {
+        $error = 'This form has expired. Please reload the page and try again.';
+    } else {
+        unset($_SESSION['pending_password_reset']);
+        redirect('reset-password.php');
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verify_reset_otp') {
+    $pendingReset = $_SESSION['pending_password_reset'] ?? null;
+    if (!is_array($pendingReset)) {
+        redirect('reset-password.php');
+    }
+    if ((int)($pendingReset['expires_at'] ?? 0) <= time()) {
+        unset($_SESSION['pending_password_reset']);
+        $_SESSION['auth_notice'] = 'Your verification code expired. Your password was not changed.';
+        redirect('../signin.php');
+    }
+    $otp = trim((string)($_POST['otp'] ?? ''));
+    if (!hash_equals($_SESSION['password_reset_csrf'], (string)($_POST['csrf_token'] ?? ''))) {
+        $error = 'This form has expired. Please reload the page and try again.';
+    } elseif (!preg_match('/^[0-9]{6}$/', $otp) || !password_verify($otp, (string)($pendingReset['otp_hash'] ?? ''))) {
+        $error = 'That code is incorrect. Check the email and try again.';
+    } else {
+        try {
+            $conn = getDB();
+            if (($pendingReset['account_type'] ?? '') === 'customer') {
+                $update = $conn->prepare('UPDATE customer_accounts SET password_hash = ? WHERE acc_id = ? AND is_archived = 0');
+            } else {
+                $update = $conn->prepare('UPDATE internal_users SET password_hash = ? WHERE user_id = ? AND is_archived = 0');
+            }
+            $accountId = (int)$pendingReset['account_id'];
+            $update->bind_param('si', $pendingReset['password_hash'], $accountId);
+            $update->execute();
+            $updated = $update->affected_rows === 1;
+            $conn->close();
+
+            unset($_SESSION['pending_password_reset']);
+            if ($updated) {
+                $_SESSION['auth_notice'] = 'Your password has been reset. Please sign in.';
+                redirect('../signin.php');
+            }
+            $pendingReset = null;
+            $error = 'We could not reset that account. Please start the reset process again.';
+        } catch (mysqli_sql_exception $exception) {
+            if (isset($conn) && $conn instanceof mysqli) {
+                $conn->close();
+            }
+            $error = 'We could not reset the password right now. Please try the verification again.';
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $email = trim((string)($_POST['email'] ?? ''));
     $password = (string)($_POST['password'] ?? '');
     $confirmPassword = (string)($_POST['confirmPassword'] ?? '');
@@ -27,20 +85,28 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $lookup->execute();
             $account = $lookup->get_result()->fetch_assoc();
 
-            if ($account) {
-                $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-                if ($account['account_type'] === 'customer') {
-                    $update = $conn->prepare('UPDATE customer_accounts SET password_hash = ? WHERE acc_id = ? AND is_archived = 0');
-                } else {
-                    $update = $conn->prepare('UPDATE internal_users SET password_hash = ? WHERE user_id = ? AND is_archived = 0');
-                }
-                $accountId = (int)$account['account_id'];
-                $update->bind_param('si', $passwordHash, $accountId);
-                $update->execute();
-            }
             $conn->close();
-            $message = 'If an active account matches that email, its password has been reset. You can now sign in.';
-            $_SESSION['password_reset_csrf'] = bin2hex(random_bytes(32));
+            if (!$account) {
+                $message = 'If that email is linked to an active account, check the inbox for a verification code.';
+            } else {
+                $otp = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+                $_SESSION['pending_password_reset'] = [
+                    'email' => $email,
+                    'account_id' => (int)$account['account_id'],
+                    'account_type' => (string)$account['account_type'],
+                    'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                    'otp_hash' => password_hash($otp, PASSWORD_DEFAULT),
+                    'expires_at' => time() + ((defined('OTP_EXPIRY_MINUTES') ? (int)OTP_EXPIRY_MINUTES : 10) * 60),
+                ];
+                try {
+                    sendPasswordResetOtpEmail($email, $otp);
+                    $pendingReset = $_SESSION['pending_password_reset'];
+                } catch (Throwable $exception) {
+                    unset($_SESSION['pending_password_reset']);
+                    $pendingReset = null;
+                    $error = 'We could not send a verification email. Please try again later.';
+                }
+            }
         } catch (mysqli_sql_exception $exception) {
             if (isset($conn) && $conn instanceof mysqli) {
                 $conn->close();
@@ -63,7 +129,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/home.css?v=10">
   <link rel="stylesheet" href="../css/signin.css?v=15">
-  <link rel="stylesheet" href="reset-password.css?v=8">
+  <link rel="stylesheet" href="reset-password.css?v=9">
   <link rel="stylesheet" href="../css/site-layout.css?v=11">
   <link rel="stylesheet" href="../css/auth-fit.css?v=2">
 </head>
@@ -82,8 +148,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
       <p class="tagline">A Luxurious Taste of Nature.</p>
     </section>
     <section class="auth-panel reset-panel" aria-labelledby="reset-heading">
-      <h2 id="reset-heading">Reset password</h2>
-      <p class="auth-intro">Enter your email and choose a new password.</p>
+      <h2 id="reset-heading"><?= is_array($pendingReset) ? 'Verify your email' : 'Reset password' ?></h2>
+      <p class="auth-intro"><?= is_array($pendingReset) ? 'Enter the six-digit code sent to ' . h((string)$pendingReset['email']) . ' to authorize your password reset.' : 'Enter your email and choose a new password.' ?></p>
+      <?php if (is_array($pendingReset)): ?>
+      <form class="auth-form reset-otp-form" id="reset-otp-form" method="post">
+        <input type="hidden" name="action" value="verify_reset_otp">
+        <input type="hidden" name="csrf_token" value="<?= h($_SESSION['password_reset_csrf']) ?>">
+        <label for="reset-otp">Verification code</label>
+        <input id="reset-otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="000000" aria-describedby="reset-otp-countdown reset-message" required autofocus>
+        <p id="reset-otp-countdown" class="reset-otp-countdown" data-expires-at="<?= (int)$pendingReset['expires_at'] ?>">Code expires in <span id="reset-otp-time-left">10:00</span></p>
+        <button class="auth-submit" type="submit">Verify and reset password</button>
+        <p class="form-message" id="reset-message" aria-live="polite"><?= h($error !== '' ? $error : $message) ?></p>
+      </form>
+      <form class="signup-prompt reset-cancel-form" method="post">
+        <input type="hidden" name="action" value="cancel_reset">
+        <input type="hidden" name="csrf_token" value="<?= h($_SESSION['password_reset_csrf']) ?>">
+        <button class="signup-button" type="submit">Cancel and go back</button>
+      </form>
+      <?php else: ?>
       <form class="auth-form" id="reset-form" method="post">
         <input type="hidden" name="csrf_token" value="<?= h($_SESSION['password_reset_csrf']) ?>">
         <label for="reset-email">Email</label>
@@ -95,10 +177,11 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <button class="auth-submit" type="submit">Reset password</button>
         <p class="form-message" id="reset-message" aria-live="polite"><?= h($error !== '' ? $error : $message) ?></p>
       </form>
+      <?php endif; ?>
       <div class="signup-prompt"><span>Remembered your password?</span><a class="signup-button" href="../signin.php">Sign In</a></div>
     </section>
   </main>
   <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="reset-password.js?v=1" charset="utf-8" defer></script>
+  <script src="reset-password.js?v=2" charset="utf-8" defer></script>
 </body>
 </html>
