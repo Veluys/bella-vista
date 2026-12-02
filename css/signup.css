@@ -45,6 +45,21 @@
 .signup-panel .signup-prompt {
     margin-top: 5px;
 }
+.signup-panel .otp-form {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+}
+.signup-panel .otp-form input {
+    letter-spacing: 0.35em;
+    text-align: center;
+    font-size: 22px;
+}
+.signup-panel .otp-countdown {
+    margin: 0;
+    color: rgba(255, 255, 255, 0.75);
+    font-size: 13px;
+    text-align: center;
+}
 
 @media (max-width: 850px) {
     .signup-panel {

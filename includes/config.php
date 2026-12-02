@@ -16,13 +16,6 @@ define('DB_PASS', getenv('BELLA_DB_PASS') !== false ? getenv('BELLA_DB_PASS') : 
 define('DB_NAME', getenv('BELLA_DB_NAME') ?: 'restaurant');
 define('DB_PORT', (int)(getenv('BELLA_DB_PORT') ?: 3307));
 
-define('DB_HOST',    'localhost');
-define('DB_PORT',    3307);          // ← change to your actual MySQL port
-define('DB_NAME',    'password_reset_demo');
-define('DB_USER',    'root');
-define('DB_PASS',    '');
-define('DB_CHARSET', 'utf8mb4');
-
 // ─── Mail Configuration (SMTP via PHPMailer) ──────────────────────────────────
 define('MAIL_HOST',       'smtp.gmail.com');
 define('MAIL_PORT',       587);

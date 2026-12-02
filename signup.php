@@ -1,8 +1,83 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
+require_once __DIR__ . '/includes/signup-mailer.php';
 
 $error = '';
-if ($_SERVER['REQUEST_METHOD'] === 'POST') {
+if (isset($_GET['cancel'])) {
+    unset($_SESSION['pending_signup']);
+    redirect('signup.php');
+}
+if (isset($_GET['otp']) && $_GET['otp'] === 'expired') {
+    unset($_SESSION['pending_signup']);
+    $error = 'Your verification code expired. Please sign up again.';
+}
+
+$pendingSignup = $_SESSION['pending_signup'] ?? null;
+if (is_array($pendingSignup) && (int)($pendingSignup['expires_at'] ?? 0) <= time()) {
+    unset($_SESSION['pending_signup']);
+    $pendingSignup = null;
+    $error = 'Your verification code expired. Please sign up again.';
+}
+
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verify_otp') {
+    $pendingSignup = $_SESSION['pending_signup'] ?? null;
+    if (!is_array($pendingSignup)) {
+        redirect('signup.php');
+    }
+    if ((int)($pendingSignup['expires_at'] ?? 0) <= time()) {
+        unset($_SESSION['pending_signup']);
+        redirect('signup.php?otp=expired');
+    }
+    $otp = trim((string)($_POST['otp'] ?? ''));
+    if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        $error = 'Your session expired. Please refresh the page and try again.';
+    } elseif (!preg_match('/^[0-9]{6}$/', $otp) || !password_verify($otp, (string)($pendingSignup['otp_hash'] ?? ''))) {
+        $error = 'That code is incorrect. Check the email and try again.';
+    } else {
+        $conn = getDB();
+        try {
+            $emailCheck = $conn->prepare('SELECT cust_id FROM customers WHERE email = ? LIMIT 1');
+            $emailCheck->bind_param('s', $pendingSignup['email']);
+            $emailCheck->execute();
+            if ($emailCheck->get_result()->num_rows > 0) {
+                throw new DomainException('email');
+            }
+
+            $conn->begin_transaction();
+            $customer = $conn->prepare('INSERT INTO customers (surname, firstname, middlename, email, phone_num) VALUES (?, ?, ?, ?, ?)');
+            $customer->bind_param('sssss', $pendingSignup['surname'], $pendingSignup['first_name'], $pendingSignup['middle_name'], $pendingSignup['email'], $pendingSignup['phone']);
+            $customer->execute();
+            $customerId = $conn->insert_id;
+
+            $account = $conn->prepare('INSERT INTO customer_accounts (cust_id, username, password_hash, creation_datetime) VALUES (?, ?, ?, NOW())');
+            $account->bind_param('iss', $customerId, $pendingSignup['username'], $pendingSignup['password_hash']);
+            $account->execute();
+            $conn->commit();
+            $conn->close();
+            unset($_SESSION['pending_signup']);
+            session_regenerate_id(true);
+            redirect('signin.php?registered=1');
+        } catch (DomainException $exception) {
+            $conn->close();
+            unset($_SESSION['pending_signup']);
+            $pendingSignup = null;
+            $error = 'That email is already in use. Please sign up again with a different email.';
+        } catch (mysqli_sql_exception $exception) {
+            $conn->rollback();
+            $isDuplicate = $exception->getCode() === 1062;
+            $conn->close();
+            if ($isDuplicate) {
+                unset($_SESSION['pending_signup']);
+                $pendingSignup = null;
+                $error = 'That username is already in use. Please sign up again with a different username.';
+            } else {
+                $error = 'We could not create your account. Please try the verification again.';
+            }
+        }
+    }
+} elseif ($_SERVER['REQUEST_METHOD'] === 'POST') {
+    unset($_SESSION['pending_signup']);
+    $pendingSignup = null;
     $surname = trim((string)($_POST['surname'] ?? ''));
     $firstName = trim((string)($_POST['firstName'] ?? ''));
     $middleName = trim((string)($_POST['middleName'] ?? ''));
@@ -13,7 +88,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $confirmPassword = (string)($_POST['confirmPassword'] ?? '');
     $fullName = trim(implode(' ', array_filter([$firstName, $middleName, $surname], fn($part) => $part !== '')));
 
-    if ($surname === '' || $firstName === '' || $fullName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)
+    if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
+        $error = 'Your session expired. Please refresh the page and try again.';
+    } elseif ($surname === '' || $firstName === '' || $fullName === '' || !filter_var($email, FILTER_VALIDATE_EMAIL)
         || !preg_match('/^[0-9]{10,11}$/', $phone) || !preg_match('/^[A-Za-z0-9._-]{3,255}$/', $username)
         || strlen($password) < 8 || strlen($password) > 72 || $password !== $confirmPassword) {
         $error = 'Please check the form fields and make sure the passwords match.';
@@ -26,27 +103,45 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             if ($emailCheck->get_result()->num_rows > 0) {
                 throw new DomainException('email');
             }
-            $conn->begin_transaction();
-            $customer = $conn->prepare('INSERT INTO customers (surname, firstname, middlename, email, phone_num) VALUES (?, ?, ?, ?, ?)');
-            $customer->bind_param('sssss', $surname, $firstName, $middleName, $email, $phone);
-            $customer->execute();
-            $customerId = $conn->insert_id;
-
-            $passwordHash = password_hash($password, PASSWORD_DEFAULT);
-            $account = $conn->prepare('INSERT INTO customer_accounts (cust_id, username, password_hash, creation_datetime) VALUES (?, ?, ?, NOW())');
-            $account->bind_param('iss', $customerId, $username, $passwordHash);
-            $account->execute();
-            $conn->commit();
+            $usernameCheck = $conn->prepare('SELECT acc_id FROM customer_accounts WHERE username = ? LIMIT 1');
+            $usernameCheck->bind_param('s', $username);
+            $usernameCheck->execute();
+            if ($usernameCheck->get_result()->num_rows > 0) {
+                throw new LengthException('username');
+            }
             $conn->close();
-            redirect('signin.php?registered=1');
+
+            $otp = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+            $_SESSION['pending_signup'] = [
+                'surname' => $surname,
+                'first_name' => $firstName,
+                'middle_name' => $middleName,
+                'email' => $email,
+                'phone' => $phone,
+                'username' => $username,
+                'password_hash' => password_hash($password, PASSWORD_DEFAULT),
+                'otp_hash' => password_hash($otp, PASSWORD_DEFAULT),
+                'expires_at' => time() + ((defined('OTP_EXPIRY_MINUTES') ? (int)OTP_EXPIRY_MINUTES : 10) * 60),
+            ];
+            try {
+                sendSignupOtpEmail($email, $firstName, $otp);
+                $pendingSignup = $_SESSION['pending_signup'];
+                $error = '';
+            } catch (Throwable $exception) {
+                unset($_SESSION['pending_signup']);
+                $pendingSignup = null;
+                $error = 'We could not send a verification email. Please check your email address and try again later.';
+            }
         } catch (DomainException $exception) {
             $conn->close();
             $error = 'That email is already in use. Please use a different email.';
+        } catch (LengthException $exception) {
+            $conn->close();
+            $error = 'That username is already in use. Please choose another username.';
         } catch (mysqli_sql_exception $exception) {
-            $conn->rollback();
             $error = $exception->getCode() === 1062
                 ? 'That username is already in use. Please choose another username.'
-                : 'We could not create your account. Please try again.';
+                : 'We could not start account verification. Please try again.';
             $conn->close();
         }
     }
@@ -65,7 +160,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/home.css?v=10">
   <link rel="stylesheet" href="css/signin.css?v=15">
-  <link rel="stylesheet" href="css/signup.css?v=3">
+  <link rel="stylesheet" href="css/signup.css?v=4">
   <link rel="stylesheet" href="css/site-layout.css?v=11">
   <link rel="stylesheet" href="css/auth-fit.css?v=2">
 </head>
@@ -93,9 +188,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     </section>
 
     <section class="auth-panel signup-panel" aria-labelledby="signup-heading">
-      <h2 id="signup-heading">Sign up</h2>
-      <p class="auth-intro">Create an account for your next dining experience.</p>
+      <h2 id="signup-heading"><?= is_array($pendingSignup) ? 'Verify your email' : 'Sign up' ?></h2>
+      <p class="auth-intro"><?= is_array($pendingSignup) ? 'Enter the six-digit code we sent to ' . h((string)$pendingSignup['email']) . '. Your code expires in 10 minutes.' : 'Create an account for your next dining experience.' ?></p>
+      <?php if (is_array($pendingSignup)): ?>
+      <form class="auth-form otp-form" id="otp-form" method="post">
+        <input type="hidden" name="action" value="verify_otp">
+        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
+        <label for="signup-otp">Verification code</label>
+        <input id="signup-otp" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="000000" aria-describedby="otp-countdown signup-message" required autofocus>
+        <p id="otp-countdown" class="otp-countdown" data-expires-at="<?= (int)$pendingSignup['expires_at'] ?>">Code expires in <span id="otp-time-left">10:00</span></p>
+        <button class="auth-submit" type="submit">Verify email and create account</button>
+        <p class="form-message" id="signup-message" aria-live="polite"><?= h($error) ?></p>
+      </form>
+      <div class="signup-prompt account-prompt">
+        <a class="signup-button" href="signup.php?cancel=1">Back to sign up</a>
+      </div>
+      <?php else: ?>
       <form class="auth-form" id="signup-form" method="post">
+        <input type="hidden" name="csrf_token" value="<?= h(csrfToken()) ?>">
         <div class="signup-field">
           <label for="surname">Surname</label>
           <input id="surname" name="surname" type="text" maxlength="255" autocomplete="family-name" title="Enter your last name." required>
@@ -149,9 +259,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         <span>Already have an account?</span>
         <a class="signup-button" href="signin.php">Sign In</a>
       </div>
+      <?php endif; ?>
     </section>
   </main>
   <script src="js/form-validation.js?v=2" charset="utf-8" defer></script>
+  <?php if (is_array($pendingSignup)): ?>
+  <script src="js/signup-otp.js?v=1" charset="utf-8" defer></script>
+  <?php else: ?>
   <script src="js/signup.js?v=6" charset="utf-8" defer></script>
+  <?php endif; ?>
 </body>
 </html>
