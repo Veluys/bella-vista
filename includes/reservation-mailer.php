@@ -164,7 +164,8 @@ function sendReservationPaymentEmail(string $email, array $details): void
         . reservationEmailRow('Reservation date', (string)$details['date'])
         . reservationEmailRow('Payment option', (string)$details['payment_option'])
         . reservationEmailRow('Payment method', (string)$details['payment_method'])
-        . reservationEmailRow('Payment record', (string)$details['payment_datetime']);
+        . reservationEmailRow('Payment date', (string)$details['payment_datetime'])
+        . reservationEmailRow('Payment amount', (string)$details['payment_amount']);
     $mailer = reservationMailer(
         $email,
         'Payment information for Bella Vista reservation ' . (string)$details['reference']
@@ -176,6 +177,45 @@ function sendReservationPaymentEmail(string $email, array $details): void
         '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">' . $rows . '</table>'
             . '<p style="margin:18px 0 0;color:#b9ada0;font-size:12px;line-height:1.7;">Pre-order items are billed separately.</p>'
     );
-    $mailer->AltBody = "Payment information for reservation {$details['reference']}.\nReservation date: {$details['date']}\nPayment option: {$details['payment_option']}\nPayment method: {$details['payment_method']}\nPayment record: {$details['payment_datetime']}\nPre-order items are billed separately.";
+    $mailer->AltBody = "Payment information for reservation {$details['reference']}.\nReservation date: {$details['date']}\nPayment option: {$details['payment_option']}\nPayment method: {$details['payment_method']}\nPayment date: {$details['payment_datetime']}\nPayment amount: {$details['payment_amount']}\nPre-order items are billed separately.";
     $mailer->send();
+}
+
+function sendReservationRefundEmail(string $email, array $details): void
+{
+    $rows = reservationEmailRow('Reference', (string)$details['reference'])
+        . reservationEmailRow('Date refunded', (string)$details['refund_datetime'])
+        . reservationEmailRow('Refunded amount', (string)$details['refund_amount']);
+    $mailer = reservationMailer(
+        $email,
+        'Refund information for Bella Vista reservation ' . (string)$details['reference']
+    );
+    $mailer->isHTML(true);
+    $mailer->Body = reservationEmailFrame(
+        'Refund information',
+        'A refund was recorded for your reservation. Keep this message for your records.',
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">' . $rows . '</table>'
+    );
+    $mailer->AltBody = "Refund information for reservation {$details['reference']}.\nDate refunded: {$details['refund_datetime']}\nRefunded amount: {$details['refund_amount']}";
+    $mailer->send();
+}
+
+function sendReservationEmailWithRetry(string $emailType, int $reservationId, callable $send): bool
+{
+    for ($attempt = 1; $attempt <= 2; $attempt++) {
+        try {
+            $send();
+            return true;
+        } catch (Throwable $exception) {
+            error_log(sprintf(
+                'Reservation %d %s email attempt %d failed: %s',
+                $reservationId,
+                $emailType,
+                $attempt,
+                $exception->getMessage()
+            ));
+            if ($attempt < 2) usleep(1000000);
+        }
+    }
+    return false;
 }

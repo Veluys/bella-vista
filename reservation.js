@@ -44,43 +44,16 @@
     let reservationCsrfToken = "";
     let reservationForOtp = null;
     let otpCountdownTimer = 0;
-    let accountMode = sessionStorage.getItem("bellaAccountMode") === "1";
+    sessionStorage.removeItem("bellaAccountMode");
+    sessionStorage.removeItem("bellaAccountName");
+    sessionStorage.removeItem("bellaAccountLastName");
+    // sessionStorage can outlive a logout or belong to another person using this
+    // browser. Treat the visitor as a guest until the server confirms a session.
+    let accountMode = false;
     let accountCustomer = null;
-    let editMode =
-        accountMode && sessionStorage.getItem("bellaEditReservation") === "1";
+    const editRequested = sessionStorage.getItem("bellaEditReservation") === "1";
+    let editMode = false;
     let previousReservation = null;
-    if (editMode) {
-        try {
-            previousReservation = JSON.parse(
-                sessionStorage.getItem("bellaLastReservation") || "null",
-            );
-        } catch (_) {
-            previousReservation = null;
-        }
-        if (previousReservation) {
-            state.date = previousReservation.date || "";
-            state.guests = Number(previousReservation.guests) || 5;
-            state.start = previousReservation.start || "";
-            state.tableId = Number(previousReservation.tableId) || 0;
-            state.table = null;
-            state.items = new Map(
-                (previousReservation.items || [])
-                    .filter((item) => item.id)
-                    .map((item) => [
-                        Number(item.id),
-                        Number(item.quantity) || 0,
-                    ]),
-            );
-            state.name = previousReservation.name || "";
-            state.email = previousReservation.email || "";
-            const previousNameParts = splitGuestName(state.name);
-            state.surname = previousNameParts.surname;
-            state.firstName = previousNameParts.firstName;
-            state.middleName = previousNameParts.middleName;
-            state.paymentOption = previousReservation.paymentOption || "";
-            if (state.date) shownMonth = new Date(`${state.date}T12:00:00`);
-        }
-    }
     const accountHome = "customer/home.php";
     function syncAccountNavigation() {
         const home = accountMode ? accountHome : "index.html";
@@ -152,27 +125,6 @@
         return kind === "VIP"
             ? `VIP Function Room ${number}`
             : `${kind} Table ${number}`;
-    }
-    function splitGuestName(value) {
-        const name = String(value || "").trim();
-        if (!name) return { surname: "", firstName: "", middleName: "" };
-        if (name.includes(",")) {
-            const [surname, ...given] = name.split(",");
-            const parts = given.join(" ").trim().split(/\s+/).filter(Boolean);
-            return {
-                surname: surname.trim(),
-                firstName: parts[0] || "",
-                middleName: parts.slice(1).join(" "),
-            };
-        }
-        const parts = name.split(/\s+/).filter(Boolean);
-        return parts.length > 1
-            ? {
-                  surname: parts.at(-1),
-                  firstName: parts[0],
-                  middleName: parts.slice(1, -1).join(" "),
-              }
-            : { surname: "", firstName: parts[0] || "", middleName: "" };
     }
     function joinGuestName(surname, firstName, middleName) {
         const given = [firstName, middleName]
@@ -254,6 +206,7 @@
                     : null;
             accountMode = Boolean(accountCustomer);
             if (accountCustomer) {
+                editMode = editRequested;
                 state.surname = String(accountCustomer.surname || "");
                 state.firstName = String(accountCustomer.firstName || "");
                 state.middleName = String(accountCustomer.middleName || "");
@@ -269,6 +222,11 @@
                 sessionStorage.setItem("bellaAccountLastName", state.surname);
             } else {
                 sessionStorage.removeItem("bellaAccountMode");
+                sessionStorage.removeItem("bellaAccountName");
+                sessionStorage.removeItem("bellaAccountLastName");
+                sessionStorage.removeItem("bellaEditReservation");
+                sessionStorage.removeItem("bellaEditReservationId");
+                sessionStorage.removeItem("bellaLastReservation");
             }
             syncAccountNavigation();
             menuItems = result.items.map((item) => ({
@@ -283,6 +241,7 @@
                 isAvailable: Boolean(item.isAvailable),
             }));
             if (editMode) mergePreviousMenuItems();
+            if (editMode) void loadEditReservation();
             if (state.step === 4 && !editMode) renderStep();
         } catch (_) {
             menuItemsLoadError =
@@ -1529,8 +1488,9 @@
         }
         if (result.emailWarning) {
             const failed = [
-                result.reservationEmailSent ? "" : "reservation details",
-                result.paymentEmailSent ? "" : "payment information",
+                result.reservationEmailSent === false ? "reservation details" : "",
+                result.paymentEmailSent === false ? "payment information" : "",
+                result.refundEmailSent === false ? "refund information" : "",
             ].filter(Boolean).join(" and ");
             showMessage(`Your reservation was saved, but the ${failed || "confirmation"} email could not be sent. Please contact the restaurant.`, true);
         }
@@ -1658,5 +1618,4 @@
 
     renderStep();
     void loadMenuItems();
-    if (editMode) void loadEditReservation();
 })();

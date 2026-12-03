@@ -263,29 +263,91 @@ try {
     }
 
     $chargeAmount = number_format($chargeCents / 100, 2, '.', '');
+    $paymentRecordAdded = false;
     if ($chargeCents > 0) {
         $currentBill = number_format($targetPaidCents / 100, 2, '.', '');
         $insertPayment = $conn->prepare("INSERT INTO reservations_payment (reservation_id, charged_fee, paid_amount, pay_method, pay_datetime) VALUES (?, ?, ?, 'cashless', ?)");
         $insertPayment->bind_param('isss', $reservationId, $currentBill, $chargeAmount, $nowString);
         $insertPayment->execute();
+        $paymentRecordAdded = true;
     }
 
     $conn->commit();
     releaseReservationEmailLock();
     $conn->close();
     $emailWarning = false;
+    $reservationEmailSent = null;
+    $paymentEmailSent = null;
+    $refundEmailSent = null;
     try {
         $emailConn = getDB();
         $emailRecord = getReservationEmailRecord($emailConn, $reservationId);
         $emailConn->close();
         if (!$emailRecord) throw new RuntimeException('Updated reservation email details could not be loaded.');
-        sendReservationDetailsEmail((string)$emailRecord['email'], $emailRecord['details'], true);
+        $reservationEmailSent = sendReservationEmailWithRetry(
+            'updated reservation details',
+            $reservationId,
+            static fn() => sendReservationDetailsEmail((string)$emailRecord['email'], $emailRecord['details'], true)
+        );
+        if (!$reservationEmailSent) $emailWarning = true;
     } catch (Throwable $emailException) {
         if (isset($emailConn) && $emailConn instanceof mysqli) $emailConn->close();
         error_log(sprintf('Customer-edited reservation %d email failed: %s', $reservationId, $emailException->getMessage()));
+        $reservationEmailSent = false;
         $emailWarning = true;
     }
-    respond(['success' => true, 'emailWarning' => $emailWarning, 'reservation' => [
+    if ($paymentRecordAdded) {
+        try {
+            $paymentEmailConn = getDB();
+            $paymentEmailRecord = getReservationEmailRecord($paymentEmailConn, $reservationId);
+            $paymentEmailConn->close();
+            if (!$paymentEmailRecord) throw new RuntimeException('Updated reservation payment email details could not be loaded.');
+            $paymentEmailDetails = $paymentEmailRecord['details'];
+            $paymentEmailDetails['payment_option'] = 'Additional payment';
+            $paymentEmailDetails['payment_method'] = 'Cashless';
+            $paymentEmailDetails['payment_datetime'] = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $nowString, $timezone)->format('F j, Y g:i A');
+            $paymentEmailDetails['payment_amount'] = '₱' . number_format((float)$chargeAmount, 2);
+            $paymentEmailSent = sendReservationEmailWithRetry(
+                'payment',
+                $reservationId,
+                static fn() => sendReservationPaymentEmail((string)$paymentEmailRecord['email'], $paymentEmailDetails)
+            );
+            if (!$paymentEmailSent) {
+                $emailWarning = true;
+            }
+        } catch (Throwable $emailException) {
+            if (isset($paymentEmailConn) && $paymentEmailConn instanceof mysqli) $paymentEmailConn->close();
+            error_log(sprintf('Customer-edited reservation %d payment email failed: %s', $reservationId, $emailException->getMessage()));
+            $paymentEmailSent = false;
+            $emailWarning = true;
+        }
+    }
+    if ($refundCents > 0) {
+        try {
+            $refundEmailConn = getDB();
+            $refundEmailRecord = getReservationEmailRecord($refundEmailConn, $reservationId);
+            $refundEmailConn->close();
+            if (!$refundEmailRecord) throw new RuntimeException('Updated reservation refund email details could not be loaded.');
+            $refundEmailDetails = $refundEmailRecord['details'];
+            $refundDate = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $nowString, $timezone);
+            $refundEmailDetails['refund_datetime'] = $refundDate ? $refundDate->format('F j, Y g:i A') : $nowString;
+            $refundEmailDetails['refund_amount'] = '₱' . number_format($refundCents / 100, 2);
+            $refundEmailSent = sendReservationEmailWithRetry(
+                'refund',
+                $reservationId,
+                static fn() => sendReservationRefundEmail((string)$refundEmailRecord['email'], $refundEmailDetails)
+            );
+            if (!$refundEmailSent) {
+                $emailWarning = true;
+            }
+        } catch (Throwable $emailException) {
+            if (isset($refundEmailConn) && $refundEmailConn instanceof mysqli) $refundEmailConn->close();
+            error_log(sprintf('Customer-edited reservation %d refund email failed: %s', $reservationId, $emailException->getMessage()));
+            $refundEmailSent = false;
+            $emailWarning = true;
+        }
+    }
+    respond(['success' => true, 'emailWarning' => $emailWarning, 'reservationEmailSent' => $reservationEmailSent, 'paymentEmailSent' => $paymentEmailSent, 'refundEmailSent' => $refundEmailSent, 'reservation' => [
         'reservationId' => $reservationId,
         'reference' => sprintf('VR-%02d-%s-%d', $tableId, $parsedDate->format('md'), $reservationId),
         'date' => $date,

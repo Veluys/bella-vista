@@ -80,11 +80,13 @@ try {
     }
     $paidCents = max(0, $paidCents);
 
+    $refundAmountCents = 0;
     if ($payment && $refundEligible && $paidCents > 0) {
         $refundAmount = number_format($paidCents / 100, 2, '.', '');
         $refundStmt = $conn->prepare('INSERT INTO reservations_refund (reservation_id, refund_datetime, refund_amount) VALUES (?, ?, ?)');
         $refundStmt->bind_param('iss', $reservationId, $nowString, $refundAmount);
         $refundStmt->execute();
+        $refundAmountCents = $paidCents;
     }
 
     $cancelStmt = $conn->prepare("UPDATE reservations SET status = 'cancelled', cancelled_datetime = ?, updated_datetime = ? WHERE reservation_id = ? AND cust_id = ? AND status = 'confirmed'");
@@ -98,6 +100,7 @@ try {
     $conn->commit();
     $conn->close();
     $emailWarning = false;
+    $refundEmailSent = null;
     try {
         $emailConn = getDB();
         $emailRecord = getReservationEmailRecord($emailConn, $reservationId);
@@ -109,7 +112,32 @@ try {
         error_log(sprintf('Customer-cancelled reservation %d email failed: %s', $reservationId, $emailException->getMessage()));
         $emailWarning = true;
     }
-    respond(['success' => true, 'emailWarning' => $emailWarning]);
+    if ($refundAmountCents > 0) {
+        try {
+            $refundEmailConn = getDB();
+            $refundEmailRecord = getReservationEmailRecord($refundEmailConn, $reservationId);
+            $refundEmailConn->close();
+            if (!$refundEmailRecord) throw new RuntimeException('Cancelled reservation refund email details could not be loaded.');
+            $refundEmailDetails = $refundEmailRecord['details'];
+            $refundDate = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $nowString, $timezone);
+            $refundEmailDetails['refund_datetime'] = $refundDate ? $refundDate->format('F j, Y g:i A') : $nowString;
+            $refundEmailDetails['refund_amount'] = '₱' . number_format($refundAmountCents / 100, 2);
+            $refundEmailSent = sendReservationEmailWithRetry(
+                'refund',
+                $reservationId,
+                static fn() => sendReservationRefundEmail((string)$refundEmailRecord['email'], $refundEmailDetails)
+            );
+            if (!$refundEmailSent) {
+                $emailWarning = true;
+            }
+        } catch (Throwable $emailException) {
+            if (isset($refundEmailConn) && $refundEmailConn instanceof mysqli) $refundEmailConn->close();
+            error_log(sprintf('Customer-cancelled reservation %d refund email failed: %s', $reservationId, $emailException->getMessage()));
+            $refundEmailSent = false;
+            $emailWarning = true;
+        }
+    }
+    respond(['success' => true, 'emailWarning' => $emailWarning, 'refundEmailSent' => $refundEmailSent]);
 } catch (Throwable $exception) {
     if (isset($conn) && $conn instanceof mysqli) {
         try { $conn->rollback(); } catch (Throwable $ignored) {}

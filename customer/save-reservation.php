@@ -242,8 +242,9 @@ try {
     $chargedCents = ($paymentOption === 'down' ? (int)round($baseFeeCents * 0.30) : $baseFeeCents) + $vipSurchargeCents;
     $chargedAmount = number_format($chargedCents / 100, 2, '.', '');
     $billAmount = number_format($billCents / 100, 2, '.', '');
-    $paymentStmt = $conn->prepare("INSERT INTO reservations_payment (reservation_id, charged_fee, paid_amount, pay_method, pay_datetime) VALUES (?, ?, ?, 'cashless', NOW())");
-    $paymentStmt->bind_param('iss', $reservationId, $billAmount, $chargedAmount);
+    $paymentDateTime = (new DateTimeImmutable('now', $bookingTimezone))->format('Y-m-d H:i:s');
+    $paymentStmt = $conn->prepare("INSERT INTO reservations_payment (reservation_id, charged_fee, paid_amount, pay_method, pay_datetime) VALUES (?, ?, ?, 'cashless', ?)");
+    $paymentStmt->bind_param('isss', $reservationId, $billAmount, $chargedAmount, $paymentDateTime);
     $paymentStmt->execute();
 
     $orderStmt = $conn->prepare("INSERT INTO orders (reservation_id, status, order_datetime, is_preorder) VALUES (?, 'pending', NOW(), TRUE)");
@@ -308,7 +309,8 @@ try {
             ? 'No reservation fee'
             : ($paymentOption === 'down' ? '30% downpayment' : 'Full payment'),
         'payment_method' => 'Cashless',
-        'payment_datetime' => (new DateTimeImmutable('now', $bookingTimezone))->format('F j, Y g:i A'),
+        'payment_datetime' => DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $paymentDateTime, $bookingTimezone)->format('F j, Y g:i A'),
+        'payment_amount' => '₱' . number_format((float)$chargedAmount, 2),
     ];
     $sendEmailWithRetry = static function (string $emailType, callable $send) use ($reservationId): bool {
         for ($attempt = 1; $attempt <= 2; $attempt++) {

@@ -635,6 +635,7 @@ try {
             $refundEligible = $reservationStart !== false
                 && ($reservationStart->getTimestamp() - $cancelledAt->getTimestamp()) >= 86400;
 
+            $refundAmountCents = 0;
             if ($refundEligible) {
                 $paymentsStmt = $conn->prepare('SELECT payment_id, paid_amount FROM reservations_payment WHERE reservation_id = ? FOR UPDATE');
                 $paymentsStmt->bind_param('i', $reservationId);
@@ -659,6 +660,7 @@ try {
                     $refundStmt = $conn->prepare('INSERT INTO reservations_refund (reservation_id, refund_datetime, refund_amount) VALUES (?, ?, ?)');
                     $refundStmt->bind_param('iss', $reservationId, $cancelledAtString, $refundAmount);
                     $refundStmt->execute();
+                    $refundAmountCents = $paidCents;
                 }
             }
 
@@ -669,6 +671,7 @@ try {
             $conn->commit();
             $conn->close();
             $emailWarning = false;
+            $refundEmailSent = null;
             try {
                 $emailConn = getDB();
                 $emailRecord = getReservationEmailRecord($emailConn, $reservationId);
@@ -680,7 +683,32 @@ try {
                 error_log(sprintf('Manager-cancelled reservation %d email failed: %s', $reservationId, $emailException->getMessage()));
                 $emailWarning = true;
             }
-            respond(['success' => true, 'emailWarning' => $emailWarning]);
+            if ($refundAmountCents > 0) {
+                try {
+                    $refundEmailConn = getDB();
+                    $refundEmailRecord = getReservationEmailRecord($refundEmailConn, $reservationId);
+                    $refundEmailConn->close();
+                    if (!$refundEmailRecord) throw new RuntimeException('Cancelled reservation refund email details could not be loaded.');
+                    $refundEmailDetails = $refundEmailRecord['details'];
+                    $refundDate = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $cancelledAtString, $bookingTimezone);
+                    $refundEmailDetails['refund_datetime'] = $refundDate ? $refundDate->format('F j, Y g:i A') : $cancelledAtString;
+                    $refundEmailDetails['refund_amount'] = '₱' . number_format($refundAmountCents / 100, 2);
+                    $refundEmailSent = sendReservationEmailWithRetry(
+                        'refund',
+                        $reservationId,
+                        static fn() => sendReservationRefundEmail((string)$refundEmailRecord['email'], $refundEmailDetails)
+                    );
+                    if (!$refundEmailSent) {
+                        $emailWarning = true;
+                    }
+                } catch (Throwable $emailException) {
+                    if (isset($refundEmailConn) && $refundEmailConn instanceof mysqli) $refundEmailConn->close();
+                    error_log(sprintf('Manager-cancelled reservation %d refund email failed: %s', $reservationId, $emailException->getMessage()));
+                    $refundEmailSent = false;
+                    $emailWarning = true;
+                }
+            }
+            respond(['success' => true, 'emailWarning' => $emailWarning, 'refundEmailSent' => $refundEmailSent]);
         }
 
         $bookingTimezone = new DateTimeZone('Asia/Manila');
@@ -853,6 +881,7 @@ try {
         $refundDifferenceCents = max(0, $previouslyPaidCents - $currentBillCents);
         $additionalPaymentCents = max(0, $currentBillCents - $previouslyPaidCents);
         $paymentDateTime = (new DateTimeImmutable('now', $bookingTimezone))->format('Y-m-d H:i:s');
+        $paymentRecordAdded = false;
 
         if ($refundDifferenceCents > 0) {
             $refundAmount = number_format($refundDifferenceCents / 100, 2, '.', '');
@@ -866,11 +895,14 @@ try {
             $paymentInsert = $conn->prepare("INSERT INTO reservations_payment (reservation_id, charged_fee, paid_amount, pay_method, pay_datetime) VALUES (?, ?, ?, 'cashless', ?)");
             $paymentInsert->bind_param('isss', $reservationId, $chargedFee, $additionalPaid, $paymentDateTime);
             $paymentInsert->execute();
+            $paymentRecordAdded = true;
         }
 
         $conn->commit();
         $conn->close();
         $emailWarning = false;
+        $paymentEmailSent = null;
+        $refundEmailSent = null;
         try {
             $emailConn = getDB();
             $emailRecord = getReservationEmailRecord($emailConn, $reservationId);
@@ -882,7 +914,58 @@ try {
             error_log(sprintf('Manager-edited reservation %d email failed: %s', $reservationId, $emailException->getMessage()));
             $emailWarning = true;
         }
-        respond(['success' => true, 'emailWarning' => $emailWarning]);
+        if ($paymentRecordAdded) {
+            try {
+                $paymentEmailConn = getDB();
+                $paymentEmailRecord = getReservationEmailRecord($paymentEmailConn, $reservationId);
+                $paymentEmailConn->close();
+                if (!$paymentEmailRecord) throw new RuntimeException('Updated reservation payment email details could not be loaded.');
+                $paymentEmailDetails = $paymentEmailRecord['details'];
+                $paymentEmailDetails['payment_option'] = 'Additional payment';
+                $paymentEmailDetails['payment_method'] = 'Cashless';
+                $paymentEmailDetails['payment_datetime'] = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $paymentDateTime, $bookingTimezone)->format('F j, Y g:i A');
+                $paymentEmailDetails['payment_amount'] = '₱' . number_format($additionalPaymentCents / 100, 2);
+                $paymentEmailSent = sendReservationEmailWithRetry(
+                    'payment',
+                    $reservationId,
+                    static fn() => sendReservationPaymentEmail((string)$paymentEmailRecord['email'], $paymentEmailDetails)
+                );
+                if (!$paymentEmailSent) {
+                    $emailWarning = true;
+                }
+            } catch (Throwable $emailException) {
+                if (isset($paymentEmailConn) && $paymentEmailConn instanceof mysqli) $paymentEmailConn->close();
+                error_log(sprintf('Manager-edited reservation %d payment email failed: %s', $reservationId, $emailException->getMessage()));
+                $paymentEmailSent = false;
+                $emailWarning = true;
+            }
+        }
+        if ($refundDifferenceCents > 0) {
+            try {
+                $refundEmailConn = getDB();
+                $refundEmailRecord = getReservationEmailRecord($refundEmailConn, $reservationId);
+                $refundEmailConn->close();
+                if (!$refundEmailRecord) throw new RuntimeException('Updated reservation refund email details could not be loaded.');
+                $refundEmailDetails = $refundEmailRecord['details'];
+                $refundDate = DateTimeImmutable::createFromFormat('!Y-m-d H:i:s', $paymentDateTime, $bookingTimezone);
+                $refundEmailDetails['refund_datetime'] = $refundDate ? $refundDate->format('F j, Y g:i A') : $paymentDateTime;
+                $refundEmailDetails['refund_amount'] = '₱' . number_format($refundDifferenceCents / 100, 2);
+                $refundEmailSent = sendReservationEmailWithRetry(
+                    'refund',
+                    $reservationId,
+                    static fn() => sendReservationRefundEmail((string)$refundEmailRecord['email'], $refundEmailDetails)
+                );
+                if (!$refundEmailSent) {
+                    $emailWarning = true;
+                }
+            } catch (Throwable $emailException) {
+                if (isset($refundEmailConn) && $refundEmailConn instanceof mysqli) $refundEmailConn->close();
+                error_log(sprintf('Manager-edited reservation %d refund email failed: %s', $reservationId, $emailException->getMessage()));
+                $refundEmailSent = false;
+                $emailWarning = true;
+            }
+        }
+        respond(['success' => true, 'emailWarning' => $emailWarning, 'paymentEmailSent' => $paymentEmailSent, 'refundEmailSent' => $refundEmailSent]);
     }
 
     if ($action === 'save' && $kind === 'table') {
