@@ -1,12 +1,16 @@
 <?php
 require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/signup-mailer.php';
+require_once __DIR__ . '/includes/otp.php';
 
 $error = '';
 if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cancel_signup') {
     if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
         $error = 'Your session expired. Please refresh the page and try again.';
     } else {
+        if (is_array($_SESSION['pending_signup'] ?? null)) {
+            deleteOtp((int)($_SESSION['pending_signup']['otp_id'] ?? 0));
+        }
         unset($_SESSION['pending_signup']);
         redirect('signup.php');
     }
@@ -17,6 +21,7 @@ if (isset($_SESSION['signup_notice'])) {
 }
 $pendingSignup = $_SESSION['pending_signup'] ?? null;
 if (is_array($pendingSignup) && (int)($pendingSignup['expires_at'] ?? 0) <= time()) {
+    deleteOtp((int)($pendingSignup['otp_id'] ?? 0));
     unset($_SESSION['pending_signup']);
     $pendingSignup = null;
     $error = 'Your verification code expired. Please sign up again.';
@@ -29,6 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verif
         redirect('signup.php');
     }
     if ((int)($pendingSignup['expires_at'] ?? 0) <= time()) {
+        deleteOtp((int)($pendingSignup['otp_id'] ?? 0));
         unset($_SESSION['pending_signup']);
         $_SESSION['signup_notice'] = 'Your verification code expired. Please sign up again.';
         redirect('signup.php');
@@ -36,7 +42,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verif
     $otp = trim((string)($_POST['otp'] ?? ''));
     if (!verifyCsrfToken((string)($_POST['csrf_token'] ?? ''))) {
         $error = 'Your session expired. Please refresh the page and try again.';
-    } elseif (!preg_match('/^[0-9]{6}$/', $otp) || !password_verify($otp, (string)($pendingSignup['otp_hash'] ?? ''))) {
+    } elseif (!preg_match('/^[0-9]{6}$/', $otp) || !verifyOtp((int)($pendingSignup['otp_id'] ?? 0), (string)$pendingSignup['email'], 'signup', $otp)) {
         $error = 'That code is incorrect. Check the email and try again.';
     } else {
         $conn = getDB();
@@ -59,6 +65,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verif
             $account->execute();
             $conn->commit();
             $conn->close();
+            deleteOtp((int)$pendingSignup['otp_id']);
             unset($_SESSION['pending_signup']);
             session_regenerate_id(true);
             $_SESSION['auth_notice'] = 'Your account was created. Please sign in.';
@@ -126,7 +133,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verif
                 'phone' => $phone,
                 'username' => $username,
                 'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                'otp_hash' => password_hash($otp, PASSWORD_DEFAULT),
+                'otp_id' => storeOtp($email, 'signup', $otp),
                 'expires_at' => time() + ((defined('OTP_EXPIRY_MINUTES') ? (int)OTP_EXPIRY_MINUTES : 10) * 60),
             ];
             try {
@@ -134,6 +141,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'verif
                 $pendingSignup = $_SESSION['pending_signup'];
                 $error = '';
             } catch (Throwable $exception) {
+                deleteOtp((int)($_SESSION['pending_signup']['otp_id'] ?? 0));
                 unset($_SESSION['pending_signup']);
                 $pendingSignup = null;
                 $error = 'We could not send a verification email. Please check your email address and try again later.';

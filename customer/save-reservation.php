@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/reservation-lifecycle.php';
+require_once __DIR__ . '/../includes/otp.php';
+require_once __DIR__ . '/../includes/reservation-mailer.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -21,6 +23,40 @@ if (!verifyCsrfToken((string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) {
 
 $input = json_decode((string)file_get_contents('php://input'), true);
 if (!is_array($input)) respond(['success' => false, 'error' => 'Reservation details are missing.'], 400);
+
+$action = (string)($input['action'] ?? '');
+$isOtpVerification = $action === 'verify_otp';
+$verifiedOtpId = 0;
+$reservationEmail = '';
+if ($isOtpVerification) {
+    $pending = $_SESSION['pending_reservation'] ?? null;
+    if (!is_array($pending)) {
+        respond(['success' => false, 'error' => 'Your reservation verification has expired. Start again.', 'expired' => true], 410);
+    }
+    $verifiedOtpId = (int)($pending['otp_id'] ?? 0);
+    $reservationEmail = (string)($pending['email'] ?? '');
+    if ((int)($pending['expires_at'] ?? 0) <= time()) {
+        deleteOtp($verifiedOtpId);
+        unset($_SESSION['pending_reservation']);
+        respond(['success' => false, 'error' => 'Your code expired. Please start your reservation again.', 'expired' => true], 410);
+    }
+    $otp = trim((string)($input['otp'] ?? ''));
+    if (!preg_match('/^[0-9]{6}$/', $otp) || !verifyOtp($verifiedOtpId, $reservationEmail, 'reservation', $otp)) {
+        respond(['success' => false, 'error' => 'That code is incorrect. Check your email and try again.'], 400);
+    }
+    $input = is_array($pending['payload'] ?? null) ? $pending['payload'] : [];
+} elseif ($action === 'cancel_otp') {
+    if (is_array($_SESSION['pending_reservation'] ?? null)) {
+        deleteOtp((int)($_SESSION['pending_reservation']['otp_id'] ?? 0));
+        unset($_SESSION['pending_reservation']);
+    }
+    respond(['success' => true]);
+} else {
+    if (is_array($_SESSION['pending_reservation'] ?? null)) {
+        deleteOtp((int)($_SESSION['pending_reservation']['otp_id'] ?? 0));
+        unset($_SESSION['pending_reservation']);
+    }
+}
 
 $surname = trim((string)($input['surname'] ?? ''));
 $firstName = trim((string)($input['firstname'] ?? ''));
@@ -54,6 +90,43 @@ if ((!$isAccountBooking && ($surname === '' || $firstName === '' || mb_strlen($s
     || $guests === false || $guests < 1 || $guests > 20
     || !in_array($paymentOption, ['full', 'down'], true) || !is_array($items)) {
     respond(['success' => false, 'error' => 'Check the reservation details and try again.'], 400);
+}
+
+if (!$isOtpVerification) {
+    try {
+        if ($isAccountBooking) {
+            $conn = getDB();
+            $customerStmt = $conn->prepare('SELECT email FROM customers WHERE cust_id = ? LIMIT 1');
+            $customerId = (int)$_SESSION['user_id'];
+            $customerStmt->bind_param('i', $customerId);
+            $customerStmt->execute();
+            $customer = $customerStmt->get_result()->fetch_assoc();
+            $conn->close();
+            if (!$customer || !filter_var((string)$customer['email'], FILTER_VALIDATE_EMAIL)) {
+                respond(['success' => false, 'error' => 'Your account email could not be verified. Update your account details and try again.'], 400);
+            }
+            $email = (string)$customer['email'];
+        }
+        $otp = str_pad((string)random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $otpId = storeOtp($email, 'reservation', $otp);
+        $_SESSION['pending_reservation'] = [
+            'payload' => $input,
+            'email' => $email,
+            'otp_id' => $otpId,
+            'expires_at' => time() + 600,
+        ];
+        try {
+            sendReservationOtpEmail($email, $otp);
+        } catch (Throwable $exception) {
+            deleteOtp($otpId);
+            unset($_SESSION['pending_reservation']);
+            throw $exception;
+        }
+        respond(['success' => true, 'otp_required' => true, 'email' => $email, 'expires_at' => $_SESSION['pending_reservation']['expires_at']]);
+    } catch (Throwable $exception) {
+        if (isset($conn) && $conn instanceof mysqli) $conn->close();
+        respond(['success' => false, 'error' => 'We could not send a verification code. Please try again.'], 500);
+    }
 }
 
 $endTime = DateTimeImmutable::createFromFormat('!H:i', $start)->modify('+2 hours')->format('H:i:s');
@@ -91,6 +164,13 @@ try {
         $customer = $customerStmt->get_result()->fetch_assoc();
         if (!$customer) {
             throw new RuntimeException('Customer account could not be found.');
+        }
+        if ($isOtpVerification && !hash_equals($reservationEmail, (string)$customer['email'])) {
+            $conn->rollback();
+            $conn->close();
+            deleteOtp($verifiedOtpId);
+            unset($_SESSION['pending_reservation']);
+            respond(['success' => false, 'error' => 'Your account email changed during verification. Start the reservation again.', 'expired' => true], 409);
         }
         $customerId = (int)$customer['cust_id'];
         $name = (string)$customer['fullname'];
@@ -147,8 +227,9 @@ try {
         if ($requestedItems[$itemId] > 99) throw new RuntimeException('An order item quantity is too large.');
     }
 
-    $itemStmt = $conn->prepare('SELECT price, is_available FROM menu_items WHERE menu_item_id = ? AND is_archived = 0 LIMIT 1');
+    $itemStmt = $conn->prepare('SELECT item_name, price, is_available FROM menu_items WHERE menu_item_id = ? AND is_archived = 0 LIMIT 1');
     $insertItem = $conn->prepare('INSERT INTO order_items (order_id, menu_item_id, quantity, price) VALUES (?, ?, ?, ?)');
+    $itemsForEmail = [];
     foreach ($requestedItems as $itemId => $quantity) {
         $itemStmt->bind_param('i', $itemId);
         $itemStmt->execute();
@@ -162,6 +243,7 @@ try {
         $insertItem->bind_param('iiis', $orderId, $itemId, $quantity, $price);
         $insertItem->execute();
         $totalCents += $priceCents * $quantity;
+        $itemsForEmail[] = (string)$menuItem['item_name'] . ' × ' . $quantity;
     }
 
     $orderTotal = number_format($totalCents / 100, 2, '.', '');
@@ -171,11 +253,58 @@ try {
 
     $conn->commit();
     $conn->close();
+    try { deleteOtp($verifiedOtpId); } catch (Throwable $exception) {}
+    unset($_SESSION['pending_reservation']);
+    $reference = sprintf('VR-%02d-%s-%d', $tableId, $parsedDate->format('md'), $reservationId);
+    $emailDetails = [
+        'reference' => $reference,
+        'name' => $name,
+        'date' => $parsedDate->format('F j, Y'),
+        'time' => DateTimeImmutable::createFromFormat('!H:i', $start, $bookingTimezone)->format('g:i A') . ' – ' . DateTimeImmutable::createFromFormat('!H:i', $start, $bookingTimezone)->modify('+2 hours')->format('g:i A'),
+        'table' => (string)$table['table_type_name'] . ' ' . (string)$table['table_code'],
+        'guests' => (string)$guests,
+        'phone' => $phone,
+        'items' => $itemsForEmail ? implode(', ', $itemsForEmail) : 'None',
+        'notes' => $notes,
+        'payment_option' => strtolower((string)$table['table_type_name']) === 'standard'
+            ? 'No reservation fee'
+            : ($paymentOption === 'down' ? '30% downpayment' : 'Full payment'),
+        'payment_method' => 'Cashless',
+        'payment_datetime' => (new DateTimeImmutable('now', $bookingTimezone))->format('F j, Y g:i A'),
+    ];
+    $sendEmailWithRetry = static function (string $emailType, callable $send) use ($reservationId): bool {
+        for ($attempt = 1; $attempt <= 2; $attempt++) {
+            try {
+                $send();
+                return true;
+            } catch (Throwable $exception) {
+                error_log(sprintf(
+                    'Reservation %d %s email attempt %d failed: %s',
+                    $reservationId,
+                    $emailType,
+                    $attempt,
+                    $exception->getMessage()
+                ));
+                if ($attempt < 2) usleep(1000000);
+            }
+        }
+        return false;
+    };
+    $paymentEmailSent = $sendEmailWithRetry(
+        'payment',
+        static fn() => sendReservationPaymentEmail($email, $emailDetails)
+    );
+    usleep(1000000);
+    $reservationEmailSent = $sendEmailWithRetry(
+        'details',
+        static fn() => sendReservationDetailsEmail($email, $emailDetails)
+    );
+    $emailWarning = !$paymentEmailSent || !$reservationEmailSent;
     respond([
         'success' => true,
         'reservationId' => $reservationId,
         'orderId' => $orderId,
-        'reference' => sprintf('VR-%02d-%s-%d', $tableId, $parsedDate->format('md'), $reservationId),
+        'reference' => $reference,
         'tableCode' => (string)$table['table_code'],
         'tableType' => (string)$table['table_type_name'],
         'name' => $name,
@@ -186,6 +315,9 @@ try {
         'reservationBill' => $billCents / 100,
         'chargedFee' => $chargedCents / 100,
         'preorderTotal' => $totalCents / 100,
+        'emailWarning' => $emailWarning,
+        'paymentEmailSent' => $paymentEmailSent,
+        'reservationEmailSent' => $reservationEmailSent,
     ]);
 } catch (Throwable $exception) {
     if (isset($conn) && $conn instanceof mysqli) {

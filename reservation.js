@@ -42,6 +42,8 @@
     const starts = ["10:00", "12:00", "14:00", "16:00", "18:00", "20:00"];
     let availabilityRequest = 0;
     let reservationCsrfToken = "";
+    let reservationForOtp = null;
+    let otpCountdownTimer = 0;
     let accountMode = sessionStorage.getItem("bellaAccountMode") === "1";
     let accountCustomer = null;
     let editMode =
@@ -912,6 +914,7 @@
         <p class="confirmation-save-message" id="confirmation-save-message" role="status" aria-live="polite" hidden></p>
       </section>
     </div>`;
+        $(".reservation-grid").classList.remove("is-otp");
         $(".reservation-grid").classList.add("is-confirmation");
         $(".summary-panel").hidden = true;
         $("#footer-step").textContent =
@@ -1392,6 +1395,147 @@
             setStep(Math.min(5, state.step + 1));
         });
     }
+    function renderOtpForm(email, expiresAt) {
+        const grid = $(".reservation-grid");
+        grid.classList.add("is-otp");
+        $(".summary-panel").hidden = true;
+        $("#reserve-button").disabled = true;
+        $("#footer-step").textContent = "Email verification";
+        panel.innerHTML = `<section class="reservation-otp" aria-labelledby="reservation-otp-title"><p class="summary-kicker">EMAIL VERIFICATION</p><h2 id="reservation-otp-title">Check your email</h2><p>Enter the six-digit code sent to <strong>${safe(email)}</strong>. Your reservation will be saved after the code is verified.</p><form id="reservation-otp-form"><label for="reservation-otp-input">Verification code</label><input id="reservation-otp-input" name="otp" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" minlength="6" maxlength="6" placeholder="000000" required autofocus><p id="reservation-otp-countdown" class="reservation-otp-countdown" aria-live="polite"></p><p id="reservation-otp-message" class="reservation-otp-message" role="status" aria-live="polite"></p><div class="reservation-otp-actions"><button class="reservation-otp-cancel" id="reservation-otp-cancel" type="button">Cancel</button><button class="reservation-otp-submit" type="submit">Verify and reserve</button></div></form></section>`;
+        const countdown = $("#reservation-otp-countdown");
+        const expiresAtMs = Number(expiresAt) * 1000;
+        const updateCountdown = () => {
+            const seconds = Math.max(0, Math.ceil((expiresAtMs - Date.now()) / 1000));
+            countdown.textContent = `Code expires in ${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+            if (!seconds) {
+                clearInterval(otpCountdownTimer);
+                fetch("customer/save-reservation.php", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "X-CSRF-Token": reservationCsrfToken },
+                    credentials: "same-origin",
+                    body: JSON.stringify({ action: "cancel_otp" }),
+                }).finally(() => { window.location.href = "reservation.html"; });
+            }
+        };
+        updateCountdown();
+        otpCountdownTimer = window.setInterval(updateCountdown, 1000);
+        $("#reservation-otp-cancel").addEventListener("click", async () => {
+            clearInterval(otpCountdownTimer);
+            try {
+                await fetch("customer/save-reservation.php", {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json", "X-CSRF-Token": reservationCsrfToken },
+                    credentials: "same-origin",
+                    body: JSON.stringify({ action: "cancel_otp" }),
+                });
+            } finally {
+                reservationForOtp = null;
+                grid.classList.remove("is-otp");
+                $(".summary-panel").hidden = false;
+                $("#reserve-button").disabled = false;
+                $("#reserve-button").textContent = "Reserve";
+                renderStep();
+            }
+        });
+        $("#reservation-otp-form").addEventListener("submit", verifyReservationOtp);
+    }
+
+    async function verifyReservationOtp(event) {
+        event.preventDefault();
+        const form = event.currentTarget;
+        const button = form.querySelector("button[type='submit']");
+        const message = $("#reservation-otp-message");
+        const otp = $("#reservation-otp-input").value.trim();
+        if (!form.reportValidity()) return;
+        button.disabled = true;
+        button.textContent = "Verifying...";
+        message.textContent = "";
+        try {
+            const response = await fetch("customer/save-reservation.php", {
+                method: "POST",
+                headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": reservationCsrfToken },
+                credentials: "same-origin",
+                body: JSON.stringify({ action: "verify_otp", otp }),
+            });
+            const result = await response.json();
+            if (response.status === 410 || result.expired) {
+                window.location.href = "reservation.html";
+                return;
+            }
+            if (!response.ok || !result.success) throw new Error(result.error || "The code could not be verified.");
+            clearInterval(otpCountdownTimer);
+            completeReservation(result, reservationForOtp);
+            reservationForOtp = null;
+        } catch (error) {
+            message.textContent = error.message || "We could not verify that code. Please try again.";
+            button.disabled = false;
+            button.textContent = "Verify and reserve";
+        }
+    }
+
+    function completeReservation(result, reservation) {
+        const saved =
+            result.reservation ||
+            result.data?.reservation ||
+            result.data ||
+            result;
+        const reservationId =
+            saved.reservationId ?? saved.reservation_id ?? saved.id;
+        const reference =
+            saved.reference ??
+            saved.referenceCode ??
+            saved.reference_code ??
+            saved.reservationReference ??
+            saved.reservation_reference ??
+            (reservationId ? `VR-${reservationId}` : "");
+        if (!reference)
+            throw new Error(
+                "The reservation was submitted, but the server did not return its reference code. Please contact the restaurant before submitting again.",
+            );
+        const savedItems = Array.isArray(saved.items)
+            ? saved.items.map((item) => ({
+                  id: Number(item.id ?? item.menu_item_id) || 0,
+                  name: String(
+                      item.name ??
+                          item.item_name ??
+                          menuItems.find(
+                              (menuItem) => menuItem.id === Number(item.id ?? item.menu_item_id),
+                          )?.name ?? "",
+                  ),
+                  quantity: Number(item.quantity) || 1,
+              }))
+            : reservation.items;
+        renderConfirmation({
+            ...reservation,
+            reference: String(reference),
+            date: saved.date ?? saved.reservationDate ?? saved.reservation_date ?? reservation.date,
+            start: saved.start ?? saved.startTime ?? saved.start_time ?? reservation.start,
+            end: saved.end ?? saved.endTime ?? saved.end_time ?? reservation.end,
+            guests: Number(saved.guests ?? saved.guests_num) || reservation.guests,
+            tableId: Number(saved.tableId ?? saved.table_id) || reservation.tableId,
+            table: String(saved.table ?? saved.tableCode ?? saved.table_code ?? reservation.table),
+            tableType: String(saved.tableType ?? saved.table_type_name ?? reservation.tableType),
+            tableLabel: String(saved.tableLabel ?? saved.table_label ?? reservation.tableLabel),
+            paymentAmount: saved.paymentAmount == null
+                ? Number(saved.paidAmount ?? saved.paid_amount) || reservation.paymentAmount
+                : Number(saved.paymentAmount),
+            refundAmount: Number(saved.refundAmount ?? saved.refund_amount) || 0,
+            items: savedItems,
+        });
+        sessionStorage.removeItem("bellaLastReservation");
+        if (editMode) {
+            sessionStorage.removeItem("bellaEditReservation");
+            sessionStorage.removeItem("bellaEditReservationId");
+        }
+        if (result.emailWarning) {
+            const failed = [
+                result.reservationEmailSent ? "" : "reservation details",
+                result.paymentEmailSent ? "" : "payment information",
+            ].filter(Boolean).join(" and ");
+            showMessage(`Your reservation was saved, but the ${failed || "confirmation"} email could not be sent. Please contact the restaurant.`, true);
+        }
+    }
+
     async function submitReservation() {
         const reserveButton = $("#reserve-button");
         if (reserveButton.disabled) return;
@@ -1481,93 +1625,12 @@
                     result.error ||
                         "Your reservation could not be saved. Please try again.",
                 );
-            const saved =
-                result.reservation ||
-                result.data?.reservation ||
-                result.data ||
-                result;
-            const reservationId =
-                saved.reservationId ?? saved.reservation_id ?? saved.id;
-            const reference =
-                saved.reference ??
-                saved.referenceCode ??
-                saved.reference_code ??
-                saved.reservationReference ??
-                saved.reservation_reference ??
-                (reservationId ? `VR-${reservationId}` : "");
-            if (!reference)
-                throw new Error(
-                    "The reservation was submitted, but the server did not return its reference code. Please contact the restaurant before submitting again.",
-                );
-            const savedItems = Array.isArray(saved.items)
-                ? saved.items.map((item) => ({
-                      id: Number(item.id ?? item.menu_item_id) || 0,
-                      name: String(
-                          item.name ??
-                              item.item_name ??
-                              menuItems.find(
-                                  (menuItem) =>
-                                      menuItem.id ===
-                                      Number(item.id ?? item.menu_item_id),
-                              )?.name ??
-                              "",
-                      ),
-                      quantity: Number(item.quantity) || 1,
-                  }))
-                : reservation.items;
-            renderConfirmation({
-                ...reservation,
-                reference: String(reference),
-                date:
-                    saved.date ??
-                    saved.reservationDate ??
-                    saved.reservation_date ??
-                    reservation.date,
-                start:
-                    saved.start ??
-                    saved.startTime ??
-                    saved.start_time ??
-                    reservation.start,
-                end:
-                    saved.end ??
-                    saved.endTime ??
-                    saved.end_time ??
-                    reservation.end,
-                guests:
-                    Number(saved.guests ?? saved.guests_num) ||
-                    reservation.guests,
-                tableId:
-                    Number(saved.tableId ?? saved.table_id) ||
-                    reservation.tableId,
-                table: String(
-                    saved.table ??
-                        saved.tableCode ??
-                        saved.table_code ??
-                        reservation.table,
-                ),
-                tableType: String(
-                    saved.tableType ??
-                        saved.table_type_name ??
-                        reservation.tableType,
-                ),
-                tableLabel: String(
-                    saved.tableLabel ??
-                        saved.table_label ??
-                        reservation.tableLabel,
-                ),
-                paymentAmount:
-                    saved.paymentAmount == null
-                        ? Number(saved.paidAmount ?? saved.paid_amount) ||
-                          reservation.paymentAmount
-                        : Number(saved.paymentAmount),
-                refundAmount:
-                    Number(saved.refundAmount ?? saved.refund_amount) || 0,
-                items: savedItems,
-            });
-            sessionStorage.removeItem("bellaLastReservation");
-            if (editMode) {
-                sessionStorage.removeItem("bellaEditReservation");
-                sessionStorage.removeItem("bellaEditReservationId");
+            if (result.otp_required) {
+                reservationForOtp = reservation;
+                reserveButton.textContent = "Verify code";
+                renderOtpForm(result.email || state.email, result.expires_at);
+            } else {
+                completeReservation(result, reservation);
             }
         } catch (error) {
             showMessage(

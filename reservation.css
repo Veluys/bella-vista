@@ -413,6 +413,26 @@
  .reservation-surname-field,.reservation-first-name-field{grid-column:span 1}
  .reservation-middle-name-field,.reservation-email-field,.reservation-phone-field,.reservation-notes-field{grid-column:1/-1}
 }
+
+.reservation-grid.is-otp{grid-template-columns:minmax(0,1fr);max-width:900px;margin:0 auto}
+.reservation-grid.is-otp .step-panel{min-height:440px;display:grid;place-items:center}
+.reservation-grid.is-otp .summary-panel{display:none}
+.reservation-otp{width:min(100%,560px);margin:auto}
+.reservation-otp h2{margin:0 0 12px;color:#33221d;font:600 30px var(--serif)}
+.reservation-otp>p:not(.summary-kicker){margin:0 0 25px;color:#766555;font-size:13px;line-height:1.7}
+.reservation-otp>p strong{color:#780002;overflow-wrap:anywhere}
+.reservation-otp form{display:grid;gap:10px}
+.reservation-otp form label{color:#665548;font-size:12px;font-weight:600}
+.reservation-otp input{height:54px;padding:0 16px;border:1px solid #dacebb;border-radius:8px;background:#fff;color:#33221d;font-size:22px;letter-spacing:.35em;text-align:center}
+.reservation-otp input:focus{outline:2px solid #c8ad78;outline-offset:2px}
+.reservation-otp-countdown{margin:2px 0;color:#806f5d;font-size:11px;text-align:center}
+.reservation-otp-message{min-height:18px;margin:0;color:#850006;font-size:11px;text-align:center}
+.reservation-otp-actions{display:flex;justify-content:space-between;gap:12px;margin-top:8px}
+.reservation-otp-actions button{min-height:46px;padding:0 22px;border:0;border-radius:7px;font-size:12px;font-weight:600;cursor:pointer}
+.reservation-otp-submit{background:#780002;color:#fff8ec}
+.reservation-otp-cancel{background:#eee5d7;color:#554539}
+.reservation-otp-actions button:disabled{opacity:.65;cursor:wait}
+@media(max-width:680px){.reservation-grid.is-otp .step-panel{min-height:400px;padding:24px 18px}.reservation-otp h2{font-size:25px}.reservation-otp-actions button{padding:0 15px}}
 @media(max-width:420px){
  .reservation-grid.time-table-only .step-panel{padding:20px 13px}
  .reservation-time-row{grid-template-columns:1fr;gap:5px}

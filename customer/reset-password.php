@@ -1,6 +1,7 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/signup-mailer.php';
+require_once __DIR__ . '/../includes/otp.php';
 
 if (empty($_SESSION['password_reset_csrf'])) {
     $_SESSION['password_reset_csrf'] = bin2hex(random_bytes(32));
@@ -10,6 +11,7 @@ $message = '';
 $error = '';
 $pendingReset = $_SESSION['pending_password_reset'] ?? null;
 if (is_array($pendingReset) && (int)($pendingReset['expires_at'] ?? 0) <= time()) {
+    deleteOtp((int)($pendingReset['otp_id'] ?? 0));
     unset($_SESSION['pending_password_reset']);
     $_SESSION['auth_notice'] = 'Your verification code expired. Your password was not changed.';
     redirect('../signin.php');
@@ -19,6 +21,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cance
     if (!hash_equals($_SESSION['password_reset_csrf'], (string)($_POST['csrf_token'] ?? ''))) {
         $error = 'This form has expired. Please reload the page and try again.';
     } else {
+        if (is_array($_SESSION['pending_password_reset'] ?? null)) {
+            deleteOtp((int)($_SESSION['pending_password_reset']['otp_id'] ?? 0));
+        }
         unset($_SESSION['pending_password_reset']);
         redirect('reset-password.php');
     }
@@ -28,6 +33,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cance
         redirect('reset-password.php');
     }
     if ((int)($pendingReset['expires_at'] ?? 0) <= time()) {
+        deleteOtp((int)($pendingReset['otp_id'] ?? 0));
         unset($_SESSION['pending_password_reset']);
         $_SESSION['auth_notice'] = 'Your verification code expired. Your password was not changed.';
         redirect('../signin.php');
@@ -35,7 +41,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cance
     $otp = trim((string)($_POST['otp'] ?? ''));
     if (!hash_equals($_SESSION['password_reset_csrf'], (string)($_POST['csrf_token'] ?? ''))) {
         $error = 'This form has expired. Please reload the page and try again.';
-    } elseif (!preg_match('/^[0-9]{6}$/', $otp) || !password_verify($otp, (string)($pendingReset['otp_hash'] ?? ''))) {
+    } elseif (!preg_match('/^[0-9]{6}$/', $otp) || !verifyOtp((int)($pendingReset['otp_id'] ?? 0), (string)$pendingReset['email'], 'password_reset', $otp)) {
         $error = 'That code is incorrect. Check the email and try again.';
     } else {
         try {
@@ -50,6 +56,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cance
             $update->execute();
             $updated = $update->affected_rows === 1;
             $conn->close();
+            deleteOtp((int)$pendingReset['otp_id']);
 
             unset($_SESSION['pending_password_reset']);
             if ($updated) {
@@ -95,13 +102,14 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'cance
                     'account_id' => (int)$account['account_id'],
                     'account_type' => (string)$account['account_type'],
                     'password_hash' => password_hash($password, PASSWORD_DEFAULT),
-                    'otp_hash' => password_hash($otp, PASSWORD_DEFAULT),
+                    'otp_id' => storeOtp($email, 'password_reset', $otp),
                     'expires_at' => time() + ((defined('OTP_EXPIRY_MINUTES') ? (int)OTP_EXPIRY_MINUTES : 10) * 60),
                 ];
                 try {
                     sendPasswordResetOtpEmail($email, $otp);
                     $pendingReset = $_SESSION['pending_password_reset'];
                 } catch (Throwable $exception) {
+                    deleteOtp((int)($_SESSION['pending_password_reset']['otp_id'] ?? 0));
                     unset($_SESSION['pending_password_reset']);
                     $pendingReset = null;
                     $error = 'We could not send a verification email. Please try again later.';
