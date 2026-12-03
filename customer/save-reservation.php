@@ -7,8 +7,24 @@ require_once __DIR__ . '/../includes/reservation-mailer.php';
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
 
+function releaseReservationEmailLock(): void
+{
+    global $reservationEmailLockConnection, $reservationEmailLockName;
+    if ($reservationEmailLockConnection instanceof mysqli && $reservationEmailLockName !== '') {
+        try {
+            $releaseStmt = $reservationEmailLockConnection->prepare('SELECT RELEASE_LOCK(?)');
+            $releaseStmt->bind_param('s', $reservationEmailLockName);
+            $releaseStmt->execute();
+        } catch (Throwable $ignored) {
+        }
+        $reservationEmailLockConnection = null;
+        $reservationEmailLockName = '';
+    }
+}
+
 function respond(array $payload, int $status = 200): never
 {
+    releaseReservationEmailLock();
     http_response_code($status);
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
@@ -194,6 +210,27 @@ try {
         $customerId = (int)$conn->insert_id;
     }
 
+    // Serialize bookings by verified email so simultaneous requests on different
+    // tables cannot pass the one-per-day check at the same time.
+    $normalizedEmail = strtolower(trim($email));
+    $emailLockName = 'reservation_email_' . substr(hash('sha256', $normalizedEmail), 0, 46);
+    $lockStmt = $conn->prepare('SELECT GET_LOCK(?, 5) AS acquired');
+    $lockStmt->bind_param('s', $emailLockName);
+    $lockStmt->execute();
+    if ((int)($lockStmt->get_result()->fetch_assoc()['acquired'] ?? 0) !== 1) {
+        throw new RuntimeException('We could not verify your reservation limit. Please try again.');
+    }
+    $reservationEmailLockConnection = $conn;
+    $reservationEmailLockName = $emailLockName;
+
+    $dailyBookingStmt = $conn->prepare("SELECT r.reservation_id FROM reservations r JOIN customers c ON c.cust_id = r.cust_id WHERE LOWER(c.email) = LOWER(?) AND r.reservation_date = ? AND r.status IN ('confirmed', 'ongoing') LIMIT 1 FOR UPDATE");
+    $dailyBookingStmt->bind_param('ss', $email, $date);
+    $dailyBookingStmt->execute();
+    if ($dailyBookingStmt->get_result()->num_rows > 0) {
+        $conn->rollback();
+        respond(['success' => false, 'error' => 'You already have a confirmed reservation for this date. Please choose another day.'], 409);
+    }
+
     $reservationStmt = $conn->prepare("INSERT INTO reservations (cust_id, table_id, reservation_date, start_time, end_time, notes, guests_num, status, created_datetime) VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', NOW())");
     $reservationStmt->bind_param('iissssi', $customerId, $tableId, $date, $start, $endTime, $notes, $guests);
     $reservationStmt->execute();
@@ -252,6 +289,7 @@ try {
     $orderPayment->execute();
 
     $conn->commit();
+    releaseReservationEmailLock();
     $conn->close();
     try { deleteOtp($verifiedOtpId); } catch (Throwable $exception) {}
     unset($_SESSION['pending_reservation']);

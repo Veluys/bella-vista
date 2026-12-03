@@ -1,12 +1,29 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
 require_once __DIR__ . '/../includes/reservation-lifecycle.php';
+require_once __DIR__ . '/../includes/reservation-mailer.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
 
+function releaseReservationEmailLock(): void
+{
+    global $reservationEmailLockConnection, $reservationEmailLockName;
+    if ($reservationEmailLockConnection instanceof mysqli && $reservationEmailLockName !== '') {
+        try {
+            $releaseStmt = $reservationEmailLockConnection->prepare('SELECT RELEASE_LOCK(?)');
+            $releaseStmt->bind_param('s', $reservationEmailLockName);
+            $releaseStmt->execute();
+        } catch (Throwable $ignored) {
+        }
+        $reservationEmailLockConnection = null;
+        $reservationEmailLockName = '';
+    }
+}
+
 function respond(array $payload, int $status = 200): never
 {
+    releaseReservationEmailLock();
     http_response_code($status);
     echo json_encode($payload, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
     exit;
@@ -69,6 +86,30 @@ try {
         $conn->rollback();
         $conn->close();
         respond(['success' => false, 'error' => 'This reservation is no longer eligible for editing.'], 409);
+    }
+
+    $emailStmt = $conn->prepare('SELECT email FROM customers WHERE cust_id = ? LIMIT 1');
+    $emailStmt->bind_param('i', $customerId);
+    $emailStmt->execute();
+    $customerEmail = (string)($emailStmt->get_result()->fetch_assoc()['email'] ?? '');
+    if ($customerEmail === '') throw new RuntimeException('Customer account could not be found.');
+
+    $emailLockName = 'reservation_email_' . substr(hash('sha256', strtolower(trim($customerEmail))), 0, 46);
+    $lockStmt = $conn->prepare('SELECT GET_LOCK(?, 5) AS acquired');
+    $lockStmt->bind_param('s', $emailLockName);
+    $lockStmt->execute();
+    if ((int)($lockStmt->get_result()->fetch_assoc()['acquired'] ?? 0) !== 1) {
+        throw new RuntimeException('We could not verify your reservation limit. Please try again.');
+    }
+    $reservationEmailLockConnection = $conn;
+    $reservationEmailLockName = $emailLockName;
+
+    $dailyBookingStmt = $conn->prepare("SELECT r.reservation_id FROM reservations r JOIN customers c ON c.cust_id = r.cust_id WHERE LOWER(c.email) = LOWER(?) AND r.reservation_date = ? AND r.reservation_id <> ? AND r.status IN ('confirmed', 'ongoing') LIMIT 1 FOR UPDATE");
+    $dailyBookingStmt->bind_param('ssi', $customerEmail, $date, $reservationId);
+    $dailyBookingStmt->execute();
+    if ($dailyBookingStmt->get_result()->num_rows > 0) {
+        $conn->rollback();
+        respond(['success' => false, 'error' => 'You already have a confirmed reservation for this date. Please choose another day.'], 409);
     }
 
     $tableStmt = $conn->prepare('SELECT t.table_id, t.table_code, t.is_archived, tt.table_type_name, tt.max_capacity, tt.reservation_fee FROM `tables` t JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE t.table_id = ? FOR UPDATE');
@@ -230,8 +271,21 @@ try {
     }
 
     $conn->commit();
+    releaseReservationEmailLock();
     $conn->close();
-    respond(['success' => true, 'reservation' => [
+    $emailWarning = false;
+    try {
+        $emailConn = getDB();
+        $emailRecord = getReservationEmailRecord($emailConn, $reservationId);
+        $emailConn->close();
+        if (!$emailRecord) throw new RuntimeException('Updated reservation email details could not be loaded.');
+        sendReservationDetailsEmail((string)$emailRecord['email'], $emailRecord['details'], true);
+    } catch (Throwable $emailException) {
+        if (isset($emailConn) && $emailConn instanceof mysqli) $emailConn->close();
+        error_log(sprintf('Customer-edited reservation %d email failed: %s', $reservationId, $emailException->getMessage()));
+        $emailWarning = true;
+    }
+    respond(['success' => true, 'emailWarning' => $emailWarning, 'reservation' => [
         'reservationId' => $reservationId,
         'reference' => sprintf('VR-%02d-%s-%d', $tableId, $parsedDate->format('md'), $reservationId),
         'date' => $date,

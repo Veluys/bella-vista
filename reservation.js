@@ -453,7 +453,7 @@
             state.phone.trim() &&
             state.policyAccepted;
         $("#reserve-button").disabled =
-            !ready || (!standard && !state.paymentOption);
+            !ready || (!editMode && !standard && !state.paymentOption);
     }
     function endTime(start) {
         const [hour] = start.split(":").map(Number);

@@ -1197,7 +1197,7 @@
             const button = document.getElementById("confirm-delete-button");
             button.disabled = true;
             try {
-                await recordsRequest({
+                const result = await recordsRequest({
                     action: "archive",
                     kind: "staff",
                     id: Number(id),
@@ -1207,6 +1207,8 @@
                 await loadManagerRecords();
                 if (archiveDialog?.open && activeArchiveKind === "staff")
                     await loadArchives("staff");
+                if (result.emailWarning)
+                    window.alert("The account was archived, but the notification email could not be sent. Check the server error log.");
             } catch (error) {
                 document.getElementById("delete-confirm-message").textContent =
                     error.message;
@@ -1374,13 +1376,15 @@
                     } else {
                         const kind = button.dataset.unarchiveKind;
                         const id = String(button.dataset.unarchive);
-                        await recordsRequest({
+                        const result = await recordsRequest({
                             action: "restore",
                             kind: kind === "tables" ? "table" : kind,
                             id: Number(id),
                         });
                         await loadManagerRecords();
                         await loadArchives(activeArchiveKind);
+                        if (kind === "staff" && result.emailWarning)
+                            window.alert("The account was restored, but the notification email could not be sent. Check the server error log.");
                         return;
                         const localItem = frontendArchivedRecords[kind].find(
                             (item) => String(item.id) === id,
@@ -4095,7 +4099,7 @@
                 tableReservationEditForm.querySelector('[type="submit"]');
             saveButton.disabled = true;
             try {
-                await recordsRequest({
+                const result = await recordsRequest({
                     action: "editReservation",
                     kind: "reservation",
                     id: Number(
@@ -4109,6 +4113,8 @@
                 );
                 tableReservationEditDialog.close();
                 await loadManagerRecords();
+                if (result.emailWarning)
+                    window.alert("The reservation was cancelled, but the customer notification email could not be sent. Check the server error log.");
                 const updatedRow = reservationRows.querySelector(
                     `[data-reservation-id="${reservationId}"]`,
                 );
@@ -4147,7 +4153,7 @@
             tableReservationEditForm.querySelector('[type="submit"]');
         saveButton.disabled = true;
         try {
-            await recordsRequest({
+            const result = await recordsRequest({
                 action: "editReservation",
                 kind: "reservation",
                 id: Number(
@@ -4169,6 +4175,8 @@
             );
             tableReservationEditDialog.close();
             await loadManagerRecords();
+            if (result.emailWarning)
+                window.alert("The reservation was updated, but the customer email could not be sent. Check the server error log.");
             const updatedRow = reservationRows.querySelector(
                 `[data-reservation-id="${reservationId}"]`,
             );
@@ -4566,9 +4574,11 @@
             role,
             status,
         })
-            .then(async () => {
+            .then(async (result) => {
                 staffDialog.close();
                 await loadManagerRecords();
+                if (result.emailWarning)
+                    window.alert("The account was created, but the email with its sign-in details could not be sent. Check the server error log.");
             })
             .catch((error) => {
                 formMessage.textContent = error.message;

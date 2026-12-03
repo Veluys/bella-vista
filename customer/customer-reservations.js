@@ -181,6 +181,8 @@ list?.addEventListener("click", async (event) => {
                     "This reservation could not be cancelled. Please try again.",
             );
         }
+        if (result.emailWarning)
+            window.alert("The reservation was cancelled, but the confirmation email could not be sent. Please contact the restaurant.");
         await loadReservations(false);
     } catch (error) {
         if (feedback)

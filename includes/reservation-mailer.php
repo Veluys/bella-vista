@@ -55,6 +55,44 @@ function reservationEmailFrame(string $heading, string $intro, string $content):
         . '</table></td></tr></table></body></html>';
 }
 
+function getReservationEmailRecord(mysqli $conn, int $reservationId): ?array
+{
+    $stmt = $conn->prepare("SELECT r.reservation_id, r.table_id, r.reservation_date, r.start_time, r.end_time, r.guests_num, r.notes, c.email, TRIM(CONCAT_WS(' ', NULLIF(TRIM(c.firstname), ''), NULLIF(TRIM(c.middlename), ''), NULLIF(TRIM(c.surname), ''))) AS customer_name, c.phone_num, tt.table_type_name, t.table_code FROM reservations r JOIN customers c ON c.cust_id = r.cust_id JOIN `tables` t ON t.table_id = r.table_id JOIN table_types tt ON tt.table_type_id = t.table_type_id WHERE r.reservation_id = ? LIMIT 1");
+    $stmt->bind_param('i', $reservationId);
+    $stmt->execute();
+    $row = $stmt->get_result()->fetch_assoc();
+    if (!$row) return null;
+
+    $itemsStmt = $conn->prepare("SELECT mi.item_name, oi.quantity FROM orders o JOIN order_items oi ON oi.order_id = o.order_id JOIN menu_items mi ON mi.menu_item_id = oi.menu_item_id WHERE o.reservation_id = ? AND o.is_preorder = 1 AND o.status <> 'cancelled' ORDER BY o.order_id DESC, oi.order_item_id");
+    $itemsStmt->bind_param('i', $reservationId);
+    $itemsStmt->execute();
+    $itemsResult = $itemsStmt->get_result();
+    $items = [];
+    while ($item = $itemsResult->fetch_assoc()) {
+        $items[] = (string)$item['item_name'] . ' × ' . (int)$item['quantity'];
+    }
+
+    $timezone = new DateTimeZone('Asia/Manila');
+    $date = (string)$row['reservation_date'];
+    $start = DateTimeImmutable::createFromFormat('!H:i:s', (string)$row['start_time'], $timezone);
+    $end = DateTimeImmutable::createFromFormat('!H:i:s', (string)$row['end_time'], $timezone);
+    $reference = sprintf('VR-%02d-%s-%d', (int)$row['table_id'], date('md', strtotime($date)), $reservationId);
+    return [
+        'email' => (string)$row['email'],
+        'details' => [
+            'reference' => $reference,
+            'name' => (string)$row['customer_name'],
+            'date' => DateTimeImmutable::createFromFormat('!Y-m-d', $date, $timezone)->format('F j, Y'),
+            'time' => ($start ? $start->format('g:i A') : substr((string)$row['start_time'], 0, 5)) . ' – ' . ($end ? $end->format('g:i A') : substr((string)$row['end_time'], 0, 5)),
+            'table' => (string)$row['table_type_name'] . ' ' . (string)$row['table_code'],
+            'guests' => (string)$row['guests_num'],
+            'phone' => (string)$row['phone_num'],
+            'items' => $items ? implode(', ', $items) : 'None',
+            'notes' => (string)($row['notes'] ?? ''),
+        ],
+    ];
+}
+
 function sendReservationOtpEmail(string $email, string $otp): void
 {
     $expiryMinutes = defined('OTP_EXPIRY_MINUTES') ? (int)OTP_EXPIRY_MINUTES : 10;
@@ -73,7 +111,7 @@ function sendReservationOtpEmail(string $email, string $otp): void
     $mailer->send();
 }
 
-function sendReservationDetailsEmail(string $email, array $details): void
+function sendReservationDetailsEmail(string $email, array $details, bool $updated = false): void
 {
     $rows = reservationEmailRow('Reference', (string)$details['reference'])
         . reservationEmailRow('Name', (string)$details['name'])
@@ -86,16 +124,37 @@ function sendReservationDetailsEmail(string $email, array $details): void
     if ((string)$details['notes'] !== '') {
         $rows .= reservationEmailRow('Note', (string)$details['notes']);
     }
-    $mailer = reservationMailer($email, 'Your Bella Vista Dining reservation details');
+    $mailer = reservationMailer(
+        $email,
+        $updated ? 'Your Bella Vista Dining reservation was updated' : 'Your Bella Vista Dining reservation details'
+    );
     $mailer->isHTML(true);
     $mailer->Body = reservationEmailFrame(
-        'Reservation confirmed',
-        'Your reservation has been saved. Keep these details for your visit.',
+        $updated ? 'Reservation updated' : 'Reservation confirmed',
+        $updated ? 'Your reservation details were updated. Keep this email for your upcoming visit.' : 'Your reservation has been saved. Keep these details for your visit.',
         '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">' . $rows . '</table>'
     );
-    $mailer->AltBody = "Your Bella Vista Dining reservation is confirmed.\n\n"
+    $mailer->AltBody = ($updated ? "Your Bella Vista Dining reservation was updated.\n\n" : "Your Bella Vista Dining reservation is confirmed.\n\n")
         . "Reference: {$details['reference']}\nName: {$details['name']}\nDate: {$details['date']}\nTime: {$details['time']}\nTable: {$details['table']}\nGuests: {$details['guests']}\nPhone: {$details['phone']}\nPre-order: {$details['items']}\n"
         . ((string)$details['notes'] !== '' ? "Note: {$details['notes']}\n" : '');
+    $mailer->send();
+}
+
+function sendReservationCancelledEmail(string $email, array $details): void
+{
+    $rows = reservationEmailRow('Reference', (string)$details['reference'])
+        . reservationEmailRow('Reservation date', (string)$details['date'])
+        . reservationEmailRow('Time', (string)$details['time'])
+        . reservationEmailRow('Table', (string)$details['table'])
+        . reservationEmailRow('Guests', (string)$details['guests']);
+    $mailer = reservationMailer($email, 'Your Bella Vista Dining reservation was cancelled');
+    $mailer->isHTML(true);
+    $mailer->Body = reservationEmailFrame(
+        'Reservation cancelled',
+        'Your Bella Vista Dining reservation has been cancelled. Keep this message for your records.',
+        '<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0">' . $rows . '</table>'
+    );
+    $mailer->AltBody = "Your Bella Vista Dining reservation was cancelled.\n\nReference: {$details['reference']}\nReservation date: {$details['date']}\nTime: {$details['time']}\nTable: {$details['table']}\nGuests: {$details['guests']}";
     $mailer->send();
 }
 

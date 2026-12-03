@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../includes/auth.php';
+require_once __DIR__ . '/../includes/reservation-mailer.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -96,7 +97,19 @@ try {
     }
     $conn->commit();
     $conn->close();
-    respond(['success' => true]);
+    $emailWarning = false;
+    try {
+        $emailConn = getDB();
+        $emailRecord = getReservationEmailRecord($emailConn, $reservationId);
+        $emailConn->close();
+        if (!$emailRecord) throw new RuntimeException('Cancelled reservation email details could not be loaded.');
+        sendReservationCancelledEmail((string)$emailRecord['email'], $emailRecord['details']);
+    } catch (Throwable $emailException) {
+        if (isset($emailConn) && $emailConn instanceof mysqli) $emailConn->close();
+        error_log(sprintf('Customer-cancelled reservation %d email failed: %s', $reservationId, $emailException->getMessage()));
+        $emailWarning = true;
+    }
+    respond(['success' => true, 'emailWarning' => $emailWarning]);
 } catch (Throwable $exception) {
     if (isset($conn) && $conn instanceof mysqli) {
         try { $conn->rollback(); } catch (Throwable $ignored) {}

@@ -245,6 +245,6 @@ $reservationNow = new DateTimeImmutable('now', $reservationTimezone);
   </main>
   <script>window.CUSTOMER_RESERVATION_CSRF = <?= json_encode(csrfToken()) ?>;</script>
   <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="account.js?v=3" charset="utf-8" defer></script>
+  <script src="account.js?v=4" charset="utf-8" defer></script>
 </body>
 </html>

@@ -3,6 +3,8 @@ require_once __DIR__ . '/../includes/auth.php';
 requireRole('manager');
 require_once __DIR__ . '/../includes/config.php';
 require_once __DIR__ . '/../includes/reservation-lifecycle.php';
+require_once __DIR__ . '/../includes/internal-user-mailer.php';
+require_once __DIR__ . '/../includes/reservation-mailer.php';
 
 header('Content-Type: application/json; charset=utf-8');
 header('Cache-Control: no-store, max-age=0');
@@ -435,6 +437,13 @@ try {
         }
         $targetValue = (int)$archiving;
         $expectedValue = (int)!$archiving;
+        $staffNotification = null;
+        if ($kind === 'staff') {
+            $staffLookup = $conn->prepare("SELECT email, firstname FROM internal_users WHERE user_id = ? AND `{$archive}` = ? LIMIT 1");
+            $staffLookup->bind_param('ii', $id, $expectedValue);
+            $staffLookup->execute();
+            $staffNotification = $staffLookup->get_result()->fetch_assoc();
+        }
         $archiveFields = columns($conn, $tableName);
         $archivedAtField = in_array('archived_datetime', $archiveFields, true) ? 'archived_datetime' : (in_array('archived_at', $archiveFields, true) ? 'archived_at' : null);
         $timestampChange = $archivedAtField ? ", `{$archivedAtField}` = " . ($archiving ? 'NOW()' : 'NULL') : '';
@@ -445,8 +454,21 @@ try {
             $conn->close();
             respond(['success' => false, 'error' => 'The record was not found or is already in that archive state.'], 404);
         }
+        $emailWarning = false;
+        if ($kind === 'staff' && $staffNotification) {
+            try {
+                if ($archiving) {
+                    sendInternalAccountArchivedEmail((string)$staffNotification['email'], (string)$staffNotification['firstname']);
+                } else {
+                    sendInternalAccountRestoredEmail((string)$staffNotification['email'], (string)$staffNotification['firstname']);
+                }
+            } catch (Throwable $exception) {
+                error_log(sprintf('Internal user %d archive-state email failed: %s', $id, $exception->getMessage()));
+                $emailWarning = true;
+            }
+        }
         $conn->close();
-        respond(['success' => true]);
+        respond(['success' => true, 'emailWarning' => $emailWarning]);
     }
 
     if ($action === 'save' && $kind === 'account') {
@@ -516,6 +538,7 @@ try {
             $stmt->bind_param('isssisss', $roleId, $surname, $firstName, $middleName, $present, $email, $phone, $passwordHash);
         }
         $stmt->execute();
+        $newAccountId = $accountId === 0 ? (int)$conn->insert_id : 0;
         if ($accountId > 0 && $accountId === (int)($_SESSION['user_id'] ?? 0)) {
             $_SESSION['surname'] = $surname;
             $_SESSION['firstname'] = $firstName;
@@ -523,7 +546,16 @@ try {
             $_SESSION['fullname'] = $displayName;
         }
         $conn->close();
-        respond(['success' => true]);
+        $emailWarning = false;
+        if ($newAccountId > 0) {
+            try {
+                sendInternalAccountCreatedEmail($email, $firstName, $password);
+            } catch (Throwable $exception) {
+                error_log(sprintf('New internal user %d account email failed: %s', $newAccountId, $exception->getMessage()));
+                $emailWarning = true;
+            }
+        }
+        respond(['success' => true, 'emailWarning' => $emailWarning]);
     }
 
     if ($action === 'editReservation' && $kind === 'reservation' && $id !== false && $id > 0) {
@@ -636,7 +668,19 @@ try {
             if ($cancelStmt->affected_rows !== 1) $rejectEdit('This reservation could not be cancelled. Reload and try again.');
             $conn->commit();
             $conn->close();
-            respond(['success' => true]);
+            $emailWarning = false;
+            try {
+                $emailConn = getDB();
+                $emailRecord = getReservationEmailRecord($emailConn, $reservationId);
+                $emailConn->close();
+                if (!$emailRecord) throw new RuntimeException('Cancelled reservation email details could not be loaded.');
+                sendReservationCancelledEmail((string)$emailRecord['email'], $emailRecord['details']);
+            } catch (Throwable $emailException) {
+                if (isset($emailConn) && $emailConn instanceof mysqli) $emailConn->close();
+                error_log(sprintf('Manager-cancelled reservation %d email failed: %s', $reservationId, $emailException->getMessage()));
+                $emailWarning = true;
+            }
+            respond(['success' => true, 'emailWarning' => $emailWarning]);
         }
 
         $bookingTimezone = new DateTimeZone('Asia/Manila');
@@ -826,7 +870,19 @@ try {
 
         $conn->commit();
         $conn->close();
-        respond(['success' => true]);
+        $emailWarning = false;
+        try {
+            $emailConn = getDB();
+            $emailRecord = getReservationEmailRecord($emailConn, $reservationId);
+            $emailConn->close();
+            if (!$emailRecord) throw new RuntimeException('Updated reservation email details could not be loaded.');
+            sendReservationDetailsEmail((string)$emailRecord['email'], $emailRecord['details'], true);
+        } catch (Throwable $emailException) {
+            if (isset($emailConn) && $emailConn instanceof mysqli) $emailConn->close();
+            error_log(sprintf('Manager-edited reservation %d email failed: %s', $reservationId, $emailException->getMessage()));
+            $emailWarning = true;
+        }
+        respond(['success' => true, 'emailWarning' => $emailWarning]);
     }
 
     if ($action === 'save' && $kind === 'table') {
