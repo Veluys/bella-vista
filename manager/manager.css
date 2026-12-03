@@ -7555,6 +7555,10 @@ body.manager-page .manager-page-title {
 .table-reservation-edit-body {
     grid-template-columns: minmax(0, 1.6fr) minmax(0, 0.9fr);
     gap: 22px;
+    padding-right: 12px;
+    overflow-x: hidden;
+    overflow-y: auto;
+    overscroll-behavior: contain;
 }
 .table-reservation-edit-main {
     justify-content: flex-start;
