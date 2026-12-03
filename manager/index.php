@@ -345,7 +345,7 @@ requireRole('manager');
         </aside>
       </div>
       <p class="table-reservation-edit-error" id="table-reservation-edit-error" role="alert"></p>
-      <footer class="table-reservation-edit-footer"><button class="secondary-button" type="button" id="cancel-table-reservation-edit">Back to details</button><button class="primary-button" type="submit">Save changes</button></footer>
+      <footer class="table-reservation-edit-footer"><button class="secondary-button" type="button" id="cancel-table-reservation-edit">Cancel changes</button><button class="primary-button" type="submit">Save changes</button></footer>
     </form>
   </dialog>
   <dialog class="reservation-cancel-dialog" id="reservation-cancel-dialog" aria-labelledby="reservation-cancel-title">

@@ -613,7 +613,7 @@ try {
         if (in_array($currentStatus, ['completed', 'cancelled', 'no-show', 'rejected'], true)) {
             $rejectEdit('Completed, cancelled, rejected, and no-show reservations cannot be edited.');
         }
-        if ((int)$currentReservation['edit_frequency'] >= 3) {
+        if ($currentStatus === 'ongoing' && (int)$currentReservation['edit_frequency'] >= 3) {
             $rejectEdit('This reservation has reached its edit limit.');
         }
         if (!in_array($currentStatus, ['confirmed', 'ongoing'], true)) {
@@ -711,6 +711,20 @@ try {
             respond(['success' => true, 'emailWarning' => $emailWarning, 'refundEmailSent' => $refundEmailSent]);
         }
 
+        if ($currentStatus === 'confirmed') {
+            $bookingTimezone = new DateTimeZone('Asia/Manila');
+            $reservationStart = DateTimeImmutable::createFromFormat(
+                '!Y-m-d H:i:s',
+                (string)$currentReservation['reservation_date'] . ' ' . (string)$currentReservation['start_time'],
+                $bookingTimezone
+            );
+            $now = new DateTimeImmutable('now', $bookingTimezone);
+            if ($reservationStart === false
+                || ($reservationStart->getTimestamp() - $now->getTimestamp()) < 86400) {
+                $rejectEdit('Confirmed reservations can only be edited at least 24 hours before they start.');
+            }
+        }
+
         $bookingTimezone = new DateTimeZone('Asia/Manila');
         $today = new DateTimeImmutable('today', $bookingTimezone);
         $nowTime = (new DateTimeImmutable('now', $bookingTimezone))->format('H:i:s');
@@ -800,7 +814,7 @@ try {
             }
         }
 
-        $updateStmt = $conn->prepare("UPDATE reservations SET table_id = ?, reservation_date = ?, start_time = ?, end_time = ?, notes = ?, guests_num = ?, status = ?, edit_frequency = edit_frequency + 1, updated_datetime = NOW() WHERE reservation_id = ? AND edit_frequency < 3 AND status = ?");
+        $updateStmt = $conn->prepare("UPDATE reservations SET table_id = ?, reservation_date = ?, start_time = ?, end_time = ?, notes = ?, guests_num = ?, status = ?, edit_frequency = edit_frequency + 1, updated_datetime = NOW() WHERE reservation_id = ? AND status = ?");
         $updateStmt->bind_param('issssisis', $tableId, $date, $startSql, $endSql, $notes, $guests, $requestedStatus, $reservationId, $currentStatus);
         $updateStmt->execute();
         if ($updateStmt->affected_rows !== 1) $rejectEdit('This reservation could not be updated. Reload and try again.');

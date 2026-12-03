@@ -2941,11 +2941,20 @@
         const status = String(reservation?.status || "")
             .trim()
             .toLowerCase();
+        if (status === "ongoing") {
+            return (
+                Number.isInteger(editFrequency) &&
+                editFrequency >= 0 &&
+                editFrequency < 3
+            );
+        }
+        if (status !== "confirmed") return false;
+        const date = String(reservation?.date || "");
+        const start = String(reservation?.start || "");
+        const startAt = new Date(`${date}T${start.slice(0, 8)}+08:00`);
         return (
-            Number.isInteger(editFrequency) &&
-            editFrequency >= 0 &&
-            editFrequency < 3 &&
-            ["confirmed", "ongoing"].includes(status)
+            Number.isFinite(startAt.getTime()) &&
+            startAt.getTime() - Date.now() >= 24 * 60 * 60 * 1000
         );
     }
 
@@ -2974,6 +2983,8 @@
         const canEdit = canEditReservation({
             editFrequency: row.dataset.editFrequency,
             status,
+            date: row.dataset.reservationDate,
+            start: row.dataset.startTime,
         });
         const actions = row.cells[5].querySelector(".reservation-row-actions");
         if (!actions) return;
@@ -3990,16 +4001,13 @@
                 saveButton.disabled = false;
             }
         });
-    const returnToReservationDetails = () => {
-        tableReservationEditDialog.close();
-        if (activeTableReservation) tableReservationDetailDialog.showModal();
-    };
+    const closeReservationEdit = () => tableReservationEditDialog.close();
     document
         .getElementById("close-table-reservation-edit")
-        .addEventListener("click", returnToReservationDetails);
+        .addEventListener("click", closeReservationEdit);
     document
         .getElementById("cancel-table-reservation-edit")
-        .addEventListener("click", returnToReservationDetails);
+        .addEventListener("click", closeReservationEdit);
     tableReservationEditDialog.addEventListener("click", (event) => {
         if (event.target === tableReservationEditDialog)
             tableReservationEditDialog.close();
@@ -4108,20 +4116,10 @@
                     ),
                     status,
                 });
-                const reservationId = Number(
-                    reservation.id || reservation.rowRef?.dataset.reservationId,
-                );
                 tableReservationEditDialog.close();
                 await loadManagerRecords();
                 if (result.emailWarning)
                     window.alert("The reservation was cancelled, but the customer notification email could not be sent. Check the server error log.");
-                const updatedRow = reservationRows.querySelector(
-                    `[data-reservation-id="${reservationId}"]`,
-                );
-                if (updatedRow)
-                    showReservationDetails(
-                        reservationRecordFromRow(updatedRow),
-                    );
             } catch (saveError) {
                 error.textContent = saveError.message;
             } finally {
@@ -4170,18 +4168,10 @@
                     quantity: Number(item.quantity),
                 })),
             });
-            const reservationId = Number(
-                reservation.id || reservation.rowRef?.dataset.reservationId,
-            );
             tableReservationEditDialog.close();
             await loadManagerRecords();
             if (result.emailWarning)
                 window.alert("The reservation was updated, but the customer email could not be sent. Check the server error log.");
-            const updatedRow = reservationRows.querySelector(
-                `[data-reservation-id="${reservationId}"]`,
-            );
-            if (updatedRow)
-                showReservationDetails(reservationRecordFromRow(updatedRow));
         } catch (saveError) {
             error.textContent = saveError.message;
         } finally {
