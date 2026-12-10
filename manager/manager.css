@@ -4586,7 +4586,7 @@ body.manager-page .manager-page-title {
 .report-summary-card-heading > span:first-child {
     min-width: 0;
 }
-.report-summary-card .report-summary-change {
+.report-summary-card .report-summary-percent {
     flex: 0 0 auto;
     padding: 5px 8px;
     border: 1px solid transparent;
@@ -4594,17 +4594,40 @@ body.manager-page .manager-page-title {
     font: 600 11px/1 Poppins, sans-serif;
     white-space: nowrap;
 }
-.report-summary-card .report-summary-change.is-increase {
+.report-summary-card .report-summary-percent.is-increase {
     color: #baf5d1;
     border-color: #4c9a69;
     background: #174e33;
 }
-.report-summary-card .report-summary-change.is-decrease {
+.report-summary-card .report-summary-percent.is-decrease {
     color: #ffd1cc;
     border-color: #bb625a;
     background: #682522;
 }
-.report-summary-card .report-summary-change.is-steady {
+.report-summary-card .report-summary-percent.is-steady {
+    color: #f5dfb7;
+    border-color: #92784c;
+    background: #514022;
+}
+.report-summary-card .report-summary-comparison {
+    width: fit-content;
+    max-width: 100%;
+    padding: 5px 8px;
+    border: 1px solid transparent;
+    border-radius: 8px;
+    font: 500 11px/1.4 Poppins, sans-serif;
+}
+.report-summary-card .report-summary-comparison.is-increase {
+    color: #baf5d1;
+    border-color: #4c9a69;
+    background: #174e33;
+}
+.report-summary-card .report-summary-comparison.is-decrease {
+    color: #ffd1cc;
+    border-color: #bb625a;
+    background: #682522;
+}
+.report-summary-card .report-summary-comparison.is-steady {
     color: #f5dfb7;
     border-color: #92784c;
     background: #514022;

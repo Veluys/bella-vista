@@ -684,38 +684,118 @@
     }
 
     function renderReportChanges(currentReport, previousWeek) {
-        const metrics = ["totalSales", "dailyAverage", "totalReservations", "totalDishes"];
-        metrics.forEach((metric) => {
-            const indicator = document.querySelector(`[data-report-change="${metric}"]`);
+        const metrics = [
+            ["totalSales", "money"],
+            ["dailyAverage", "money"],
+            ["totalReservations", "reservations"],
+            ["totalDishes", "dishes"],
+        ];
+        metrics.forEach(([metric, unit]) => {
+            const indicator = document.querySelector(
+                `[data-report-change="${metric}"]`,
+            );
+            const percentage = document.querySelector(
+                `[data-report-percentage="${metric}"]`,
+            );
             if (!indicator) return;
             const current = Number(currentReport[metric]) || 0;
             const previous = Number(previousWeek?.[metric]) || 0;
-            indicator.classList.remove("is-increase", "is-decrease", "is-steady");
-            if (previous === 0 && current !== 0) {
-                const trend = current > 0 ? "increase" : "decrease";
-                indicator.textContent = `${current > 0 ? "↑" : "↓"} New`;
-                indicator.classList.add(trend === "increase" ? "is-increase" : "is-decrease");
-                indicator.setAttribute("aria-label", `New ${trend} compared with the previous week`);
-                return;
+            indicator.classList.remove(
+                "is-increase",
+                "is-decrease",
+                "is-steady",
+            );
+            if (percentage) {
+                percentage.classList.remove(
+                    "is-increase",
+                    "is-decrease",
+                    "is-steady",
+                );
+                if (previous === 0 && current !== 0) {
+                    const isIncrease = current > 0;
+                    percentage.textContent = `${isIncrease ? "↑" : "↓"} New`;
+                    percentage.classList.add(
+                        isIncrease ? "is-increase" : "is-decrease",
+                    );
+                    percentage.setAttribute(
+                        "aria-label",
+                        `New ${isIncrease ? "increase" : "decrease"} compared with the previous week`,
+                    );
+                } else {
+                    const percentChange =
+                        previous === 0
+                            ? 0
+                            : ((current - previous) / Math.abs(previous)) * 100;
+                    const roundedPercent =
+                        Math.round(Math.abs(percentChange) * 10) / 10;
+                    const formattedPercent = roundedPercent.toLocaleString(
+                        undefined,
+                        {
+                            minimumFractionDigits:
+                                roundedPercent % 1 === 0 ? 0 : 1,
+                            maximumFractionDigits: 1,
+                        },
+                    );
+                    if (percentChange > 0) {
+                        percentage.textContent = `↑ ${formattedPercent}%`;
+                        percentage.classList.add("is-increase");
+                        percentage.setAttribute(
+                            "aria-label",
+                            `Increased ${formattedPercent}% from the previous week`,
+                        );
+                    } else if (percentChange < 0) {
+                        percentage.textContent = `↓ ${formattedPercent}%`;
+                        percentage.classList.add("is-decrease");
+                        percentage.setAttribute(
+                            "aria-label",
+                            `Decreased ${formattedPercent}% from the previous week`,
+                        );
+                    } else {
+                        percentage.textContent = "• 0%";
+                        percentage.classList.add("is-steady");
+                        percentage.setAttribute(
+                            "aria-label",
+                            "No percentage change from the previous week",
+                        );
+                    }
+                }
             }
-            const change = previous === 0 ? 0 : ((current - previous) / Math.abs(previous)) * 100;
-            const roundedChange = Math.round(Math.abs(change) * 10) / 10;
-            const formattedChange = roundedChange.toLocaleString(undefined, {
-                minimumFractionDigits: roundedChange % 1 === 0 ? 0 : 1,
-                maximumFractionDigits: 1,
-            });
-            if (change > 0) {
-                indicator.textContent = `↑ ${formattedChange}%`;
+            const difference = current - previous;
+            const formatDifference = (value) => {
+                if (unit === "money") return formatReportMoney(Math.abs(value));
+                const label =
+                    unit === "reservations"
+                        ? Math.abs(value) === 1
+                            ? "reservation"
+                            : "reservations"
+                        : Math.abs(value) === 1
+                          ? "dish"
+                          : "dishes";
+                return `${Math.abs(value).toLocaleString()} ${label}`;
+            };
+            if (difference > 0) {
+                const amount = formatDifference(difference);
+                indicator.textContent = `+${amount} than last week`;
                 indicator.classList.add("is-increase");
-                indicator.setAttribute("aria-label", `Increased ${formattedChange}% from the previous week`);
-            } else if (change < 0) {
-                indicator.textContent = `↓ ${formattedChange}%`;
+                indicator.setAttribute(
+                    "aria-label",
+                    `Increased by ${amount} than last week`,
+                );
+            } else if (difference < 0) {
+                const amount = formatDifference(difference);
+                indicator.textContent = `-${amount} than last week`;
                 indicator.classList.add("is-decrease");
-                indicator.setAttribute("aria-label", `Decreased ${formattedChange}% from the previous week`);
+                indicator.setAttribute(
+                    "aria-label",
+                    `Decreased by ${amount} than last week`,
+                );
             } else {
-                indicator.textContent = "• 0%";
+                indicator.textContent = "No change than last week";
                 indicator.classList.add("is-steady");
-                indicator.setAttribute("aria-label", "No change from the previous week");
+                indicator.setAttribute(
+                    "aria-label",
+                    "No change from the previous week",
+                );
             }
         });
     }
@@ -758,11 +838,12 @@
                 report.totalDishes,
             ).toLocaleString();
             renderReportChanges(report, report.previousWeek);
-            document.getElementById("report-reservation-count").textContent =
-                (Number(report.totalReservations) > 0
-                    ? Number(report.totalGuests) / Number(report.totalReservations)
+            document.getElementById("report-reservation-count").textContent = (
+                Number(report.totalReservations) > 0
+                    ? Number(report.totalGuests) /
+                      Number(report.totalReservations)
                     : 0
-                ).toFixed(2);
+            ).toFixed(2);
             document.getElementById("report-guest-count").textContent = Number(
                 report.totalGuests,
             ).toLocaleString();
@@ -830,11 +911,34 @@
                 const element = document.getElementById(id);
                 if (element) element.textContent = "Unavailable";
             });
-            document.querySelectorAll("[data-report-change]").forEach((indicator) => {
-                indicator.textContent = "—";
-                indicator.classList.remove("is-increase", "is-decrease", "is-steady");
-                indicator.setAttribute("aria-label", "Week-over-week change unavailable");
-            });
+            document
+                .querySelectorAll("[data-report-change]")
+                .forEach((indicator) => {
+                    indicator.textContent = "—";
+                    indicator.classList.remove(
+                        "is-increase",
+                        "is-decrease",
+                        "is-steady",
+                    );
+                    indicator.setAttribute(
+                        "aria-label",
+                        "Week-over-week change unavailable",
+                    );
+                });
+            document
+                .querySelectorAll("[data-report-percentage]")
+                .forEach((indicator) => {
+                    indicator.textContent = "—";
+                    indicator.classList.remove(
+                        "is-increase",
+                        "is-decrease",
+                        "is-steady",
+                    );
+                    indicator.setAttribute(
+                        "aria-label",
+                        "Week-over-week percentage unavailable",
+                    );
+                });
             document
                 .querySelectorAll("[data-report-range]")
                 .forEach((element) => {
@@ -1254,7 +1358,9 @@
                 if (archiveDialog?.open && activeArchiveKind === "staff")
                     await loadArchives("staff");
                 if (result.emailWarning)
-                    window.alert("The account was archived, but the notification email could not be sent. Check the server error log.");
+                    window.alert(
+                        "The account was archived, but the notification email could not be sent. Check the server error log.",
+                    );
             } catch (error) {
                 document.getElementById("delete-confirm-message").textContent =
                     error.message;
@@ -1430,7 +1536,9 @@
                         await loadManagerRecords();
                         await loadArchives(activeArchiveKind);
                         if (kind === "staff" && result.emailWarning)
-                            window.alert("The account was restored, but the notification email could not be sent. Check the server error log.");
+                            window.alert(
+                                "The account was restored, but the notification email could not be sent. Check the server error log.",
+                            );
                         return;
                         const localItem = frontendArchivedRecords[kind].find(
                             (item) => String(item.id) === id,
@@ -4165,7 +4273,9 @@
                 tableReservationEditDialog.close();
                 await loadManagerRecords();
                 if (result.emailWarning)
-                    window.alert("The reservation was cancelled, but the customer notification email could not be sent. Check the server error log.");
+                    window.alert(
+                        "The reservation was cancelled, but the customer notification email could not be sent. Check the server error log.",
+                    );
             } catch (saveError) {
                 error.textContent = saveError.message;
             } finally {
@@ -4217,7 +4327,9 @@
             tableReservationEditDialog.close();
             await loadManagerRecords();
             if (result.emailWarning)
-                window.alert("The reservation was updated, but the customer email could not be sent. Check the server error log.");
+                window.alert(
+                    "The reservation was updated, but the customer email could not be sent. Check the server error log.",
+                );
         } catch (saveError) {
             error.textContent = saveError.message;
         } finally {
@@ -4614,7 +4726,9 @@
                 staffDialog.close();
                 await loadManagerRecords();
                 if (result.emailWarning)
-                    window.alert("The account was created, but the email with its sign-in details could not be sent. Check the server error log.");
+                    window.alert(
+                        "The account was created, but the email with its sign-in details could not be sent. Check the server error log.",
+                    );
             })
             .catch((error) => {
                 formMessage.textContent = error.message;
