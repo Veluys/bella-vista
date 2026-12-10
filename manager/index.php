@@ -14,7 +14,7 @@ requireRole('manager');
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Great+Vibes&family=Lora:wght@400;500;600;700&family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="../css/site-layout.css?v=4">
-  <link rel="stylesheet" href="manager.css?v=96">
+  <link rel="stylesheet" href="manager.css?v=97">
 </head>
 <body class="manager-page">
   <header class="manager-header">
@@ -167,10 +167,10 @@ requireRole('manager');
       </div>
 
       <div class="report-summary-grid" aria-label="Report summary">
-        <article class="report-summary-card"><span>Total sales</span><strong id="report-total-sales" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
-        <article class="report-summary-card"><span>Daily average sales</span><strong id="report-daily-average" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
-        <article class="report-summary-card"><span>Total reservations</span><strong id="report-total-reservations" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
-        <article class="report-summary-card"><span>Total dishes sold</span><strong id="report-total-dishes" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
+        <article class="report-summary-card"><div class="report-summary-card-heading"><span>Total sales</span><span class="report-summary-change" data-report-change="totalSales" aria-label="Change from previous week">—</span></div><strong id="report-total-sales" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
+        <article class="report-summary-card"><div class="report-summary-card-heading"><span>Daily average sales</span><span class="report-summary-change" data-report-change="dailyAverage" aria-label="Change from previous week">—</span></div><strong id="report-daily-average" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
+        <article class="report-summary-card"><div class="report-summary-card-heading"><span>Total reservations</span><span class="report-summary-change" data-report-change="totalReservations" aria-label="Change from previous week">—</span></div><strong id="report-total-reservations" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
+        <article class="report-summary-card"><div class="report-summary-card-heading"><span>Total dishes sold</span><span class="report-summary-change" data-report-change="totalDishes" aria-label="Change from previous week">—</span></div><strong id="report-total-dishes" aria-live="polite">Loading…</strong><small data-report-range>Selected week</small></article>
       </div>
 
       <div class="reports-grid">
@@ -494,6 +494,6 @@ requireRole('manager');
   <script>window.MANAGER_CURRENT_ACCOUNT_ID = <?= json_encode((int)($_SESSION['account_id'] ?? 0)) ?>;</script>
   <script src="manager-mock-data.js?v=1" charset="utf-8" defer></script>
   <script src="../js/form-validation.js?v=2" charset="utf-8" defer></script>
-  <script src="manager.js?v=72" charset="utf-8" defer></script>
+  <script src="manager.js?v=73" charset="utf-8" defer></script>
 </body>
 </html>

@@ -59,6 +59,26 @@ try {
     $dishesStmt->execute();
     $dishes = (int)($dishesStmt->get_result()->fetch_assoc()['total_dishes'] ?? 0);
 
+    $previousStart = $start->modify('-7 days')->format('Y-m-d');
+    $previousEnd = $startDate;
+    $previousSummarySql = "SELECT
+        COALESCE((SELECT SUM(op.paid_amount) FROM order_payment op WHERE op.pay_datetime >= ? AND op.pay_datetime < ?), 0)
+          + COALESCE((SELECT SUM(rp.paid_amount) FROM reservations_payment rp WHERE rp.pay_datetime >= ? AND rp.pay_datetime < ?), 0)
+          - COALESCE((SELECT SUM(rf.refund_amount) FROM reservations_refund rf WHERE rf.refund_datetime >= ? AND rf.refund_datetime < ?), 0) AS total_sales,
+        (SELECT COUNT(*) FROM reservations WHERE reservation_date >= ? AND reservation_date < ?) AS total_reservations,
+        (SELECT COALESCE(SUM(oi.quantity), 0) FROM order_payment op JOIN order_items oi ON oi.order_id = op.order_id WHERE op.pay_datetime >= ? AND op.pay_datetime < ?) AS total_dishes";
+    $previousSummaryStmt = $conn->prepare($previousSummarySql);
+    $previousSummaryStmt->bind_param(
+        'ssssssssss',
+        $previousStart, $previousEnd,
+        $previousStart, $previousEnd,
+        $previousStart, $previousEnd,
+        $previousStart, $previousEnd,
+        $previousStart, $previousEnd
+    );
+    $previousSummaryStmt->execute();
+    $previousSummary = $previousSummaryStmt->get_result()->fetch_assoc() ?? [];
+
     $dailyUniqueDishesStmt = $conn->prepare("SELECT COALESCE(SUM(daily_unique_dishes), 0) AS total_daily_unique_dishes FROM (
         SELECT DATE(op.pay_datetime) AS sales_date, COUNT(DISTINCT oi.menu_item_id) AS daily_unique_dishes
         FROM order_payment op
@@ -180,6 +200,12 @@ try {
         'endDate' => $end->modify('-1 day')->format('Y-m-d'),
         'totalSales' => round($sales, 2),
         'dailyAverage' => round($sales / 7, 2),
+        'previousWeek' => [
+            'totalSales' => round((float)($previousSummary['total_sales'] ?? 0), 2),
+            'dailyAverage' => round((float)($previousSummary['total_sales'] ?? 0) / 7, 2),
+            'totalReservations' => (int)($previousSummary['total_reservations'] ?? 0),
+            'totalDishes' => (int)($previousSummary['total_dishes'] ?? 0),
+        ],
         'orderSales' => round($orderSales, 2),
         'reservationSales' => round($reservationSales, 2),
         'reservationPayments' => round($reservationPayments, 2),

@@ -683,6 +683,43 @@
             : '<li class="top-dishes-empty">No paid dish sales for this week.</li>';
     }
 
+    function renderReportChanges(currentReport, previousWeek) {
+        const metrics = ["totalSales", "dailyAverage", "totalReservations", "totalDishes"];
+        metrics.forEach((metric) => {
+            const indicator = document.querySelector(`[data-report-change="${metric}"]`);
+            if (!indicator) return;
+            const current = Number(currentReport[metric]) || 0;
+            const previous = Number(previousWeek?.[metric]) || 0;
+            indicator.classList.remove("is-increase", "is-decrease", "is-steady");
+            if (previous === 0 && current !== 0) {
+                const trend = current > 0 ? "increase" : "decrease";
+                indicator.textContent = `${current > 0 ? "↑" : "↓"} New`;
+                indicator.classList.add(trend === "increase" ? "is-increase" : "is-decrease");
+                indicator.setAttribute("aria-label", `New ${trend} compared with the previous week`);
+                return;
+            }
+            const change = previous === 0 ? 0 : ((current - previous) / Math.abs(previous)) * 100;
+            const roundedChange = Math.round(Math.abs(change) * 10) / 10;
+            const formattedChange = roundedChange.toLocaleString(undefined, {
+                minimumFractionDigits: roundedChange % 1 === 0 ? 0 : 1,
+                maximumFractionDigits: 1,
+            });
+            if (change > 0) {
+                indicator.textContent = `↑ ${formattedChange}%`;
+                indicator.classList.add("is-increase");
+                indicator.setAttribute("aria-label", `Increased ${formattedChange}% from the previous week`);
+            } else if (change < 0) {
+                indicator.textContent = `↓ ${formattedChange}%`;
+                indicator.classList.add("is-decrease");
+                indicator.setAttribute("aria-label", `Decreased ${formattedChange}% from the previous week`);
+            } else {
+                indicator.textContent = "• 0%";
+                indicator.classList.add("is-steady");
+                indicator.setAttribute("aria-label", "No change from the previous week");
+            }
+        });
+    }
+
     async function loadWeeklyReport() {
         if (!reportWeekInput) return;
         const week = reportWeekInput.value || sundayWeekStart();
@@ -720,6 +757,7 @@
             document.getElementById("report-total-dishes").textContent = Number(
                 report.totalDishes,
             ).toLocaleString();
+            renderReportChanges(report, report.previousWeek);
             document.getElementById("report-reservation-count").textContent =
                 (Number(report.totalReservations) > 0
                     ? Number(report.totalGuests) / Number(report.totalReservations)
@@ -791,6 +829,11 @@
             ].forEach((id) => {
                 const element = document.getElementById(id);
                 if (element) element.textContent = "Unavailable";
+            });
+            document.querySelectorAll("[data-report-change]").forEach((indicator) => {
+                indicator.textContent = "—";
+                indicator.classList.remove("is-increase", "is-decrease", "is-steady");
+                indicator.setAttribute("aria-label", "Week-over-week change unavailable");
             });
             document
                 .querySelectorAll("[data-report-range]")

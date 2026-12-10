@@ -4575,6 +4575,40 @@ body.manager-page .manager-page-title {
 .report-summary-card span {
     font-size: 14px;
 }
+.report-summary-card-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+}
+.report-summary-card-heading > span:first-child {
+    min-width: 0;
+}
+.report-summary-card .report-summary-change {
+    flex: 0 0 auto;
+    padding: 5px 8px;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    font: 600 11px/1 Poppins, sans-serif;
+    white-space: nowrap;
+}
+.report-summary-card .report-summary-change.is-increase {
+    color: #baf5d1;
+    border-color: #4c9a69;
+    background: #174e33;
+}
+.report-summary-card .report-summary-change.is-decrease {
+    color: #ffd1cc;
+    border-color: #bb625a;
+    background: #682522;
+}
+.report-summary-card .report-summary-change.is-steady {
+    color: #f5dfb7;
+    border-color: #92784c;
+    background: #514022;
+}
 .report-summary-card strong {
     font-size: clamp(23px, 2.25vw, 30px);
 }
