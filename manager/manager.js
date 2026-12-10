@@ -721,7 +721,10 @@
                 report.totalDishes,
             ).toLocaleString();
             document.getElementById("report-reservation-count").textContent =
-                Number(report.totalReservations).toLocaleString();
+                (Number(report.totalReservations) > 0
+                    ? Number(report.totalGuests) / Number(report.totalReservations)
+                    : 0
+                ).toFixed(2);
             document.getElementById("report-guest-count").textContent = Number(
                 report.totalGuests,
             ).toLocaleString();

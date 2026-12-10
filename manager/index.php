@@ -200,7 +200,7 @@ requireRole('manager');
         <article class="report-panel reservation-status-panel">
           <header class="report-panel-heading"><div><h3>Reservation summary</h3><small data-report-range>Selected week</small></div></header>
           <div class="reservation-summary-grid">
-            <article class="reservation-summary-card"><small>Total reservations</small><strong id="report-reservation-count">Loading…</strong></article>
+            <article class="reservation-summary-card"><small>Guests per reservation</small><strong id="report-reservation-count">Loading…</strong></article>
             <article class="reservation-summary-card"><small>Total guests</small><strong id="report-guest-count">Loading…</strong></article>
             <article class="reservation-summary-card"><small>Average daily reservations</small><strong id="report-average-reservations">Loading…</strong></article>
             <article class="reservation-summary-card"><small>Average daily guests</small><strong id="report-average-guests">Loading…</strong></article>
