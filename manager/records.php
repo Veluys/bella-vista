@@ -410,20 +410,137 @@ try {
         respond(['success' => $updated], $updated ? 200 : 404);
     }
 
-    if ($action === 'delete' && $kind === 'table' && $id !== false && $id > 0) {
-        $check = $conn->prepare('SELECT reservation_id FROM reservations WHERE table_id = ? LIMIT 1');
-        $check->bind_param('i', $id);
-        $check->execute();
-        if ($check->get_result()->fetch_assoc()) {
+    if (($action === 'delete' && $kind === 'table' || $action === 'archive' && $kind === 'table') && $id !== false && $id > 0) {
+        $conn->begin_transaction();
+        try {
+            $tableStmt = $conn->prepare('SELECT table_id FROM `tables` WHERE table_id = ? FOR UPDATE');
+            $tableStmt->bind_param('i', $id);
+            $tableStmt->execute();
+            if (!$tableStmt->get_result()->fetch_assoc()) {
+                $conn->rollback();
+                $conn->close();
+                respond(['success' => false, 'error' => 'The table was not found.'], 404);
+            }
+
+            $reservationsStmt = $conn->prepare('SELECT reservation_id, reservation_date, start_time, end_time, status FROM reservations WHERE table_id = ? FOR UPDATE');
+            $reservationsStmt->bind_param('i', $id);
+            $reservationsStmt->execute();
+            $reservationResult = $reservationsStmt->get_result();
+            $tableReservations = [];
+            $bookingTimezone = new DateTimeZone('Asia/Manila');
+            $now = new DateTimeImmutable('now', $bookingTimezone);
+            $today = $now->format('Y-m-d');
+            $nowTime = $now->format('H:i:s');
+            while ($reservation = $reservationResult->fetch_assoc()) {
+                $status = strtolower((string)$reservation['status']);
+                $isCurrentlyOngoing = $status === 'ongoing'
+                    || ($status === 'confirmed'
+                        && (string)$reservation['reservation_date'] === $today
+                        && $nowTime >= (string)$reservation['start_time']
+                        && $nowTime < (string)$reservation['end_time']);
+                if ($isCurrentlyOngoing) {
+                    throw new DomainException('This room or table has an ongoing reservation and cannot be deleted or archived.');
+                }
+                $tableReservations[] = $reservation;
+            }
+
+            $cancelledAt = $now->format('Y-m-d H:i:s');
+            $refunds = [];
+            foreach ($tableReservations as $reservation) {
+                if (strtolower((string)$reservation['status']) !== 'confirmed') continue;
+                $reservationId = (int)$reservation['reservation_id'];
+                $emailRecord = getReservationEmailRecord($conn, $reservationId);
+
+                $paymentsStmt = $conn->prepare('SELECT paid_amount FROM reservations_payment WHERE reservation_id = ? FOR UPDATE');
+                $paymentsStmt->bind_param('i', $reservationId);
+                $paymentsStmt->execute();
+                $paymentsResult = $paymentsStmt->get_result();
+                $paidCents = 0;
+                while ($payment = $paymentsResult->fetch_assoc()) {
+                    $paidCents += (int)round((float)$payment['paid_amount'] * 100);
+                }
+
+                $previousRefundsStmt = $conn->prepare('SELECT refund_amount FROM reservations_refund WHERE reservation_id = ? FOR UPDATE');
+                $previousRefundsStmt->bind_param('i', $reservationId);
+                $previousRefundsStmt->execute();
+                $previousRefundsResult = $previousRefundsStmt->get_result();
+                while ($previousRefund = $previousRefundsResult->fetch_assoc()) {
+                    $paidCents -= (int)round((float)$previousRefund['refund_amount'] * 100);
+                }
+                $refundCents = max(0, $paidCents);
+                if ($refundCents > 0) {
+                    $refundAmount = number_format($refundCents / 100, 2, '.', '');
+                    $refundStmt = $conn->prepare('INSERT INTO reservations_refund (reservation_id, refund_datetime, refund_amount) VALUES (?, ?, ?)');
+                    $refundStmt->bind_param('iss', $reservationId, $cancelledAt, $refundAmount);
+                    $refundStmt->execute();
+                }
+
+                $cancelStmt = $conn->prepare("UPDATE reservations SET status = 'cancelled', cancelled_datetime = ?, updated_datetime = ? WHERE reservation_id = ? AND status = 'confirmed'");
+                $cancelStmt->bind_param('ssi', $cancelledAt, $cancelledAt, $reservationId);
+                $cancelStmt->execute();
+                if ($cancelStmt->affected_rows !== 1) {
+                    throw new RuntimeException('A confirmed reservation could not be cancelled. Please reload and try again.');
+                }
+                if ($emailRecord) {
+                    $refunds[] = ['reservationId' => $reservationId, 'emailRecord' => $emailRecord, 'refundCents' => $refundCents];
+                }
+            }
+
+            if ($action === 'archive') {
+                $archive = archiveColumn(columns($conn, 'tables'));
+                $archiveStmt = $conn->prepare("UPDATE `tables` SET `{$archive}` = 1 WHERE table_id = ? AND `{$archive}` = 0");
+                $archiveStmt->bind_param('i', $id);
+                $archiveStmt->execute();
+                if ($archiveStmt->affected_rows !== 1) {
+                    throw new DomainException('The table was not found or is already archived.');
+                }
+            } else {
+                $deleteStmt = $conn->prepare('DELETE FROM `tables` WHERE table_id = ?');
+                $deleteStmt->bind_param('i', $id);
+                $deleteStmt->execute();
+                if ($deleteStmt->affected_rows !== 1) {
+                    throw new RuntimeException('The table could not be deleted. Please try again.');
+                }
+            }
+            $conn->commit();
+        } catch (DomainException $exception) {
+            $conn->rollback();
             $conn->close();
-            respond(['success' => false, 'error' => 'This table has reservation history and cannot be deleted.'], 409);
+            respond(['success' => false, 'error' => $exception->getMessage()], 409);
+        } catch (Throwable $exception) {
+            $conn->rollback();
+            $conn->close();
+            throw $exception;
         }
-        $stmt = $conn->prepare('DELETE FROM `tables` WHERE table_id = ?');
-        $stmt->bind_param('i', $id);
-        $stmt->execute();
-        $deleted = $stmt->affected_rows === 1;
+
         $conn->close();
-        respond(['success' => $deleted, 'error' => $deleted ? null : 'The table was not found.'], $deleted ? 200 : 404);
+        $emailWarning = false;
+        $refundTotalCents = 0;
+        foreach ($refunds as $refund) {
+            $refundTotalCents += $refund['refundCents'];
+            try {
+                sendReservationCancelledEmail($refund['emailRecord']['email'], $refund['emailRecord']['details']);
+            } catch (Throwable $emailException) {
+                error_log(sprintf('Table removal cancellation email for reservation %d failed: %s', $refund['reservationId'], $emailException->getMessage()));
+                $emailWarning = true;
+            }
+            if ($refund['refundCents'] <= 0) continue;
+            try {
+                $refundDetails = $refund['emailRecord']['details'];
+                $refundDetails['refund_datetime'] = $now->format('F j, Y g:i A');
+                $refundDetails['refund_amount'] = '₱' . number_format($refund['refundCents'] / 100, 2);
+                $emailSent = sendReservationEmailWithRetry(
+                    'refund',
+                    $refund['reservationId'],
+                    static fn() => sendReservationRefundEmail($refund['emailRecord']['email'], $refundDetails)
+                );
+                if (!$emailSent) $emailWarning = true;
+            } catch (Throwable $emailException) {
+                error_log(sprintf('Table removal refund email for reservation %d failed: %s', $refund['reservationId'], $emailException->getMessage()));
+                $emailWarning = true;
+            }
+        }
+        respond(['success' => true, 'emailWarning' => $emailWarning, 'cancelledReservations' => count($refunds), 'refundTotal' => number_format($refundTotalCents / 100, 2, '.', '')]);
     }
 
     if (in_array($action, ['archive', 'restore'], true) && in_array($kind, ['menu', 'staff', 'customers', 'table'], true) && $id !== false && $id > 0) {

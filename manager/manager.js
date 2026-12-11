@@ -1219,7 +1219,9 @@
                             ? "Archive this reservation?"
                             : "Archive this account or item?";
         document.getElementById("delete-confirm-message").textContent =
-            permanent
+            type === "table" || type === "tableArchive"
+                ? `${label} can only be removed when it has no ongoing reservations. Any confirmed reservations will be cancelled and their remaining payments refunded.`
+                : permanent
                 ? type === "menuDelete" || type === "customerDelete"
                     ? `Permanently delete ${label}? This cannot be undone.`
                     : `${label} will be permanently deleted. Tables with reservation history cannot be deleted.`
@@ -1373,7 +1375,7 @@
             const button = document.getElementById("confirm-delete-button");
             button.disabled = true;
             try {
-                await recordsRequest({
+                const result = await recordsRequest({
                     action: "archive",
                     kind: "table",
                     id: Number(id),
@@ -1383,6 +1385,10 @@
                 await loadManagerRecords();
                 if (archiveDialog?.open && activeArchiveKind === "tables")
                     await loadArchives("tables");
+                if (result.cancelledReservations > 0 || result.emailWarning)
+                    window.alert(
+                        `${result.cancelledReservations} confirmed ${result.cancelledReservations === 1 ? "reservation was" : "reservations were"} cancelled. Refunds recorded: ₱${Number(result.refundTotal || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.${result.emailWarning ? " A customer notification email could not be sent." : ""}`,
+                    );
             } catch (error) {
                 document.getElementById("delete-confirm-message").textContent =
                     error.message;
@@ -1400,7 +1406,7 @@
             const button = document.getElementById("confirm-delete-button");
             button.disabled = true;
             try {
-                await recordsRequest({
+                const result = await recordsRequest({
                     action: "delete",
                     kind: type,
                     id: Number(id),
@@ -1408,6 +1414,10 @@
                 pendingDelete = null;
                 deleteDialog.close();
                 await loadManagerRecords();
+                if (result.cancelledReservations > 0 || result.emailWarning)
+                    window.alert(
+                        `${result.cancelledReservations} confirmed ${result.cancelledReservations === 1 ? "reservation was" : "reservations were"} cancelled. Refunds recorded: ₱${Number(result.refundTotal || 0).toLocaleString("en-PH", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}.${result.emailWarning ? " A customer notification email could not be sent." : ""}`,
+                    );
             } catch (error) {
                 document.getElementById("delete-confirm-message").textContent =
                     error.message;
