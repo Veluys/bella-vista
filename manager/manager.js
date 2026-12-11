@@ -1672,7 +1672,15 @@
                         data.error || "Archives could not be loaded.",
                     );
             } else if (kind === "tables") {
-                data = { success: true, items: frontendArchivedRecords.tables };
+                const response = await fetch(
+                    `records.php?archives=${encodeURIComponent(kind)}`,
+                    { headers: { Accept: "application/json" } },
+                );
+                data = await response.json();
+                if (!response.ok || !data.success)
+                    throw new Error(
+                        data.error || "Archives could not be loaded.",
+                    );
             } else {
                 try {
                     const response = await fetch(
@@ -1724,6 +1732,18 @@
                             !localIds.has(String(item.id)),
                     ),
                     ...frontendArchivedRecords[kind],
+                ];
+            } else if (kind === "tables") {
+                const localIds = new Set(
+                    frontendArchivedRecords.tables.map((item) =>
+                        String(item.id),
+                    ),
+                );
+                activeArchiveItems = [
+                    ...data.items.filter(
+                        (item) => !localIds.has(String(item.id)),
+                    ),
+                    ...frontendArchivedRecords.tables,
                 ];
             } else {
                 activeArchiveItems = data.items;
